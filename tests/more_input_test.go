@@ -90,7 +90,11 @@ func addMoreInputRules(sc *bytescan.Scanner, probe *eofProbe) {
 // tokenLine renders a token with its type, its text and its span.
 func tokenLine(tok *bytescan.Token) string {
 	s := tok.Span()
-	return fmt.Sprintf("%s %q @%d:%d+%d [%d,%d)", tok.Type(), tok.Text(), tok.Line(), tok.Column(), s.Runes(), s.Start().ByteOffset(), s.End().ByteOffset())
+	return fmt.Sprintf("%s %q @%d:%d+%d [%d,%d)",
+		tok.Type(), tok.Text(),
+		tok.Line(), tok.Column(), s.Runes(),
+		s.Start().ByteOffset(), s.End().ByteOffset(),
+	)
 }
 
 // scanWhole returns the tokens of one scan of input over a plain reader.

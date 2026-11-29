@@ -19,8 +19,12 @@ import (
 func TestCJKInputPinned(t *testing.T) {
 	doc, err := io.ReadAll(streamtest.NewGenerator(7, cjkRecord, streamtest.WithBudget(cjkProseBudget)))
 	require.NoError(t, err)
+	require.Equal(t, 524628, len(doc), "CJK corpus size")
+
+	const wantDigest = "1bf8d987fb0e71644d25831d140b87e534c0414711d995034815fae194066c96"
 	sum := sha256.Sum256(doc)
-	require.Falsef(t, len(doc) != 524628 || hex.EncodeToString(sum[:]) != "1bf8d987fb0e71644d25831d140b87e534c0414711d995034815fae194066c96", "cjkRecord writes %d bytes with SHA-256 %x, want 524628 bytes with SHA-256 1bf8d987fb0e71644d25831d140b87e534c0414711d995034815fae194066c96", len(doc), sum)
+	require.Equal(t, wantDigest, hex.EncodeToString(sum[:]), "CJK corpus SHA-256")
+
 	c, ok := findCase("cjk")
 	require.True(t, ok, `findCase("cjk") finds nothing`)
 	{

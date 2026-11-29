@@ -40,7 +40,11 @@ func TestWorkOfASmallEdit(t *testing.T) {
 			require.NoError(t, err)
 
 			run := lx.lastRun
-			require.Equal(t, relexRun{restart: 0, end: 1 + len(e.edit.Text), syncOld: 1 + (e.edit.End - e.edit.Start), synced: true}, run, "%s at %d bytes", e.name, size)
+			require.Equal(t,
+				relexRun{restart: 0, end: 1 + len(e.edit.Text), syncOld: 1 + (e.edit.End - e.edit.Start), synced: true},
+				run,
+				"%s at %d bytes", e.name, size,
+			)
 
 			w := lx.work
 			a := amounts{w.textBytes, w.ropeNodes, w.tokens, w.find, run.end - run.restart, w.countBytes}

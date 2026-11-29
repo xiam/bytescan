@@ -69,14 +69,17 @@ func EscapedRun(stop core.Class, escape rune, openers ...string) bytescan.Rule {
 	}
 
 	excluded := string(escape) + string(firsts)
-	items := []bytescan.Rule{
-		core.Rune(stop.Or(core.RuneSet(excluded)).Not()),
-		core.Sequence(core.Literal(string(escape)), core.Rune(core.AnyRune)),
-	}
+	plainCharacter := core.Rune(stop.Or(core.RuneSet(excluded)).Not())
+	escapedCharacter := core.Sequence(core.Literal(string(escape)), core.Rune(core.AnyRune))
+	items := []bytescan.Rule{plainCharacter, escapedCharacter}
 	for _, first := range firsts {
-		items = append(items, core.NotFollowedBy(core.Literal(string(first)), core.Choice(rests[first]...)))
+		firstRune := core.Literal(string(first))
+		openerSuffixes := core.Choice(rests[first]...)
+		textAtOpenerStart := core.NotFollowedBy(firstRune, openerSuffixes)
+		items = append(items, textAtOpenerStart)
 	}
-	return core.OneOrMore(core.Choice(items...))
+	bodyItem := core.Choice(items...)
+	return core.OneOrMore(bodyItem)
 }
 
 // QuotedWith returns a rule for a quoted string whose escape sequences must
@@ -117,9 +120,8 @@ func QuotedWith(quote rune, plain core.Class, escape bytescan.Rule) bytescan.Rul
 	}
 	quoteSet := core.RuneSet(string(quote))
 	quoteRune := core.Rune(quoteSet)
-	return core.Sequence(
-		quoteRune,
-		core.ZeroOrMore(core.Choice(core.Rune(plain.And(quoteSet.Not())), escape)),
-		quoteRune,
-	)
+	plainCharacter := core.Rune(plain.And(quoteSet.Not()))
+	bodyItem := core.Choice(plainCharacter, escape)
+	body := core.ZeroOrMore(bodyItem)
+	return core.Sequence(quoteRune, body, quoteRune)
 }

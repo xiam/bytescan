@@ -98,9 +98,22 @@ func TestCoreMatchesRegexpOracle(t *testing.T) {
 			input: []string{"a", "ab", "ax", "abx", "b"},
 		},
 		{
-			expr:  `if|ifelse|for`,
-			rule:  core.AnyLiteral("if", "ifelse", "for"),
-			input: []string{"if", "ifelse", "for", "ifels", "ifelsex", "if(", "forx", "f", "fo", "i", "ife", "ifel"},
+			expr: `if|ifelse|for`,
+			rule: core.AnyLiteral("if", "ifelse", "for"),
+			input: []string{
+				"if",
+				"ifelse",
+				"for",
+				"ifels",
+				"ifelsex",
+				"if(",
+				"forx",
+				"f",
+				"fo",
+				"i",
+				"ife",
+				"ifel",
+			},
 		},
 		{
 			expr:  `é|éa`,
@@ -110,9 +123,23 @@ func TestCoreMatchesRegexpOracle(t *testing.T) {
 
 		// AnyLiteralIgnoreCase: the longest literal under simple case folding.
 		{
-			expr:  `(?i)if|ifelse|for`,
-			rule:  core.AnyLiteralIgnoreCase("if", "IFELSE", "For"),
-			input: []string{"if", "IfElse", "FOR", "ifels", "IFELSEx", "if(", "forx", "f", "fo", "I", "ife", "ifel", "x"},
+			expr: `(?i)if|ifelse|for`,
+			rule: core.AnyLiteralIgnoreCase("if", "IFELSE", "For"),
+			input: []string{
+				"if",
+				"IfElse",
+				"FOR",
+				"ifels",
+				"IFELSEx",
+				"if(",
+				"forx",
+				"f",
+				"fo",
+				"I",
+				"ife",
+				"ifel",
+				"x",
+			},
 		},
 		{
 			expr:  `(?i)sk|s`,

@@ -82,8 +82,9 @@ func slipRules() []rule {
 // lineRules is the rule set of the line scanner of the streamtest self-test
 // (addLineRules in streamtest/streamtest_test.go), copied.
 func lineRules() []rule {
+	word := core.Repeat(core.Rune(core.RuneRange('a', 'z').Or(core.RuneRange('0', '9'))), 1, 1000)
 	return []rule{
-		{"WORD", core.Repeat(core.Rune(core.RuneRange('a', 'z').Or(core.RuneRange('0', '9'))), 1, 1000)},
+		{"WORD", word},
 		{"EQUALS", core.Literal("=")},
 		{"SPACE", core.Literal(" ")},
 		{"NEWLINE", core.Literal("\n")},

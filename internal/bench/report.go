@@ -87,11 +87,8 @@ type caseReport struct {
 	refResults map[tool]refResult
 }
 
-// decide returns the status of a case from the summaries of its lanes and
-// of its outside references: conclusive when none is above the spread limit;
-// otherwise, after the rerun, inconclusive, and before it, ok false, which
-// asks for the rerun. The references follow the rule of the lanes (owner
-// decision, 2026-11-20, "Approve as proposed").
+// decide checks the time spread of each lane and each available reference.
+// Both use the same spread limit.
 func decide(lanes map[Lane]map[string]stat, refs map[tool]map[string]stat, rerun bool) (status caseStatus, ok bool) {
 	above := false
 	for _, l := range allLanes {
@@ -107,11 +104,8 @@ func decide(lanes map[Lane]map[string]stat, refs map[tool]map[string]stat, rerun
 	return rerunRule(above, rerun)
 }
 
-// rerunRule is the rerun rule of the method. above reports whether a run of
-// the case is above the spread limit, and rerun whether the samples are those
-// of the rerun. It returns conclusive when none is above the limit;
-// otherwise, after the rerun, inconclusive, and before it, ok false, which
-// asks for the rerun.
+// rerunRule requests one rerun (ok == false) if any spread exceeds the limit.
+// On the rerun, a spread still above the limit makes the case inconclusive.
 func rerunRule(above, rerun bool) (status caseStatus, ok bool) {
 	switch {
 	case !above && !rerun:
@@ -339,8 +333,12 @@ func (c *caseReport) writeReferences(p *printer) {
 			rate = fmt.Sprintf("%.2f MB/s", rateOf(c.bytes, s[unitTime]))
 		}
 		res := c.refResults[t]
-		p.f("| %s | %s | %s | %s | %s | %s | %s | %s |\n", t, formatTime(s[unitTime].Median), formatSpread(s[unitTime]), rate,
-			group(uint64(s[unitAllocs].Median+0.5)), group(uint64(s[unitBytes].Median+0.5)), group(res.Tokens), group(res.Errors))
+		p.f("| %s | %s | %s | %s | %s | %s | %s | %s |\n",
+			t,
+			formatTime(s[unitTime].Median), formatSpread(s[unitTime]), rate,
+			group(uint64(s[unitAllocs].Median+0.5)), group(uint64(s[unitBytes].Median+0.5)),
+			group(res.Tokens), group(res.Errors),
+		)
 	}
 	p.f("\n%s", referenceNotes)
 	if _, ok := c.refs[jsonDecoder]; ok {

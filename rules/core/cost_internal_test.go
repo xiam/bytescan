@@ -66,16 +66,66 @@ type costRow struct {
 func costRows() []costRow {
 	letters := strings.Repeat("abcdefghij", 100)
 	return []costRow{
-		{"Sequence", Sequence(Rune(ASCIILetter), RuneRun(ASCIIWord)), letters, 1.0},
-		{"Choice", Choice(Literal("if"), Literal("ifelse"), Literal("for")), strings.Repeat("ifelse", 100), 1.5},
-		{"Optional", Sequence(Optional(Rune(RuneSet("+-"))), RuneRun(ASCIIDigit)), "+" + strings.Repeat("1234567890", 100), 1.0},
-		{"ZeroOrMore", Sequence(Rune(ASCIILetter), ZeroOrMore(RuneRun(ASCIIWord))), letters, 1.0},
-		{"ZeroOrMore with an opaque rule", Sequence(Rune(ASCIILetter), ZeroOrMore(countingRule(RuneRun(ASCIIWord), new(int)))), letters[:200], 100.5},
-		{"OneOrMore", OneOrMore(Literal("ab")), strings.Repeat("ab", 500), 1.0},
-		{"Repeat", Repeat(Rune(ASCIIDigit), 2, 4), strings.Repeat("1234", 250), 1.0},
-		{"RuneRunMax", RuneRunMax(ASCIIDigit, 7), strings.Repeat("1234567890", 100), 1.0},
-		{"FollowedBy", FollowedBy(Literal("abcd"), Literal("ef")), strings.Repeat("abcdef", 100), 1.33},
-		{"NotFollowedBy", NotFollowedBy(Literal("for"), Rune(ASCIIWord)), strings.Repeat("for ", 250), 1.25},
+		{
+			name:  "Sequence",
+			rule:  Sequence(Rune(ASCIILetter), RuneRun(ASCIIWord)),
+			input: letters,
+			want:  1.0,
+		},
+		{
+			name:  "Choice",
+			rule:  Choice(Literal("if"), Literal("ifelse"), Literal("for")),
+			input: strings.Repeat("ifelse", 100),
+			want:  1.5,
+		},
+		{
+			name:  "Optional",
+			rule:  Sequence(Optional(Rune(RuneSet("+-"))), RuneRun(ASCIIDigit)),
+			input: "+" + strings.Repeat("1234567890", 100),
+			want:  1.0,
+		},
+		{
+			name:  "ZeroOrMore",
+			rule:  Sequence(Rune(ASCIILetter), ZeroOrMore(RuneRun(ASCIIWord))),
+			input: letters,
+			want:  1.0,
+		},
+		{
+			name:  "ZeroOrMore with an opaque rule",
+			rule:  Sequence(Rune(ASCIILetter), ZeroOrMore(countingRule(RuneRun(ASCIIWord), new(int)))),
+			input: letters[:200],
+			want:  100.5,
+		},
+		{
+			name:  "OneOrMore",
+			rule:  OneOrMore(Literal("ab")),
+			input: strings.Repeat("ab", 500),
+			want:  1.0,
+		},
+		{
+			name:  "Repeat",
+			rule:  Repeat(Rune(ASCIIDigit), 2, 4),
+			input: strings.Repeat("1234", 250),
+			want:  1.0,
+		},
+		{
+			name:  "RuneRunMax",
+			rule:  RuneRunMax(ASCIIDigit, 7),
+			input: strings.Repeat("1234567890", 100),
+			want:  1.0,
+		},
+		{
+			name:  "FollowedBy",
+			rule:  FollowedBy(Literal("abcd"), Literal("ef")),
+			input: strings.Repeat("abcdef", 100),
+			want:  1.33,
+		},
+		{
+			name:  "NotFollowedBy",
+			rule:  NotFollowedBy(Literal("for"), Rune(ASCIIWord)),
+			input: strings.Repeat("for ", 250),
+			want:  1.25,
+		},
 	}
 }
 
@@ -133,8 +183,22 @@ func BenchmarkCombinators(b *testing.B) {
 // each end of the rule starts one more run, so the calls grow with the
 // square of the token length.
 func TestOpaqueZeroOrMoreIsNotMerged(t *testing.T) {
-	small := measureCost(t, costRow{rule: Sequence(Rune(ASCIILetter), ZeroOrMore(countingRule(RuneRun(ASCIIWord), new(int)))), input: strings.Repeat("a", 100)})
-	large := measureCost(t, costRow{rule: Sequence(Rune(ASCIILetter), ZeroOrMore(countingRule(RuneRun(ASCIIWord), new(int)))), input: strings.Repeat("a", 200)})
+	smallRule := Sequence(
+		Rune(ASCIILetter),
+		ZeroOrMore(countingRule(RuneRun(ASCIIWord), new(int))),
+	)
+	small := measureCost(t, costRow{
+		rule:  smallRule,
+		input: strings.Repeat("a", 100),
+	})
+	largeRule := Sequence(
+		Rune(ASCIILetter),
+		ZeroOrMore(countingRule(RuneRun(ASCIIWord), new(int))),
+	)
+	large := measureCost(t, costRow{
+		rule:  largeRule,
+		input: strings.Repeat("a", 200),
+	})
 	require.Greater(t, large, 1.9*small)
 }
 

@@ -412,9 +412,13 @@ func (r *compareReport) writeCase(p *printer, c *compareCase) {
 		p.f("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 		for _, s := range sides {
 			u := s.u
-			p.f("| %s | %s | %s | %s / %s | %s | %s | %s | %s | %s |\n", s.name, formatTime(u[unitTime].Median), formatSpread(u[unitTime]),
-				metric(u[unitRemoved]), metric(u[unitInserted]), metric(u[unitCopied]), metric(u[unitVisited]), metric(u[unitRelexed]),
-				metric(u[unitAllocs]), metric(u[unitBytes]))
+			p.f("| %s | %s | %s | %s / %s | %s | %s | %s | %s | %s |\n",
+				s.name,
+				formatTime(u[unitTime].Median), formatSpread(u[unitTime]),
+				metric(u[unitRemoved]), metric(u[unitInserted]),
+				metric(u[unitCopied]), metric(u[unitVisited]), metric(u[unitRelexed]),
+				metric(u[unitAllocs]), metric(u[unitBytes]),
+			)
 		}
 	} else {
 		p.f("| Side | Median time/op | Spread (95%% CI of the median, at least 5 %%) | Rate from the median | allocs/op | B/op |\n")
@@ -425,8 +429,11 @@ func (r *compareReport) writeCase(p *printer, c *compareCase) {
 			if !inconclusive {
 				rate = fmt.Sprintf("%.2f MB/s", rateOf(c.bytes, u[unitTime]))
 			}
-			p.f("| %s | %s | %s | %s | %s | %s |\n", s.name, formatTime(u[unitTime].Median), formatSpread(u[unitTime]), rate,
-				group(uint64(u[unitAllocs].Median+0.5)), group(uint64(u[unitBytes].Median+0.5)))
+			p.f("| %s | %s | %s | %s | %s | %s |\n",
+				s.name,
+				formatTime(u[unitTime].Median), formatSpread(u[unitTime]), rate,
+				group(uint64(u[unitAllocs].Median+0.5)), group(uint64(u[unitBytes].Median+0.5)),
+			)
 		}
 	}
 

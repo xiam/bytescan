@@ -131,7 +131,18 @@ func TestNotFollowedBy(t *testing.T) {
 	// also beside a word-run rule.
 	t.Run("as Keyword", func(t *testing.T) {
 		const lexTypeWord = bytescan.TokenType("WORD")
-		inputs := []string{"for", "for(", "for for", "format", "for_1", "f", "fo", "xfor", "for x", ""}
+		inputs := []string{
+			"for",
+			"for(",
+			"for for",
+			"format",
+			"for_1",
+			"f",
+			"fo",
+			"xfor",
+			"for x",
+			"",
+		}
 		for _, input := range inputs {
 			want := lexStream(t, input, func(lx *bytescan.Scanner) {
 				lx.MustAddRule(lexTypeR, core.Keyword("for", core.ASCIIWord))

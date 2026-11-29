@@ -77,7 +77,8 @@ func (f codeNumberForm) digits(c core.Class) bytescan.Rule {
 // separatedRuns returns (?:sep[c]+)* for the separator of form f, which must
 // have one.
 func (f codeNumberForm) separatedRuns(c core.Class) bytescan.Rule {
-	return core.ZeroOrMore(core.Sequence(f.separatorRune(), core.RuneRun(c)))
+	separatorAndDigits := core.Sequence(f.separatorRune(), core.RuneRun(c))
+	return core.ZeroOrMore(separatorAndDigits)
 }
 
 // separatorRune returns the rule for one separator of form f, which must have
@@ -93,7 +94,10 @@ func (f codeNumberForm) integerPart() bytescan.Rule {
 	if !f.noLeadingZeros {
 		return f.digits(core.ASCIIDigit)
 	}
-	nonZero := []bytescan.Rule{core.Rune(core.RuneRange('1', '9')), core.Optional(core.RuneRun(core.ASCIIDigit))}
+	nonZero := []bytescan.Rule{
+		core.Rune(core.RuneRange('1', '9')),
+		core.Optional(core.RuneRun(core.ASCIIDigit)),
+	}
 	if f.hasSeparator {
 		nonZero = append(nonZero, f.separatedRuns(core.ASCIIDigit))
 	}
@@ -103,7 +107,12 @@ func (f codeNumberForm) integerPart() bytescan.Rule {
 // prefixed returns the rule for a prefixed integer: '0', one rune of
 // prefix, then a digit run of class c in form f, and the suffix of form f.
 func (f codeNumberForm) prefixed(prefix string, c core.Class) bytescan.Rule {
-	return f.suffixed(core.Sequence(core.Literal("0"), core.Rune(core.RuneSet(prefix)), f.prefixedDigits(c)))
+	integer := core.Sequence(
+		core.Literal("0"),
+		core.Rune(core.RuneSet(prefix)),
+		f.prefixedDigits(c),
+	)
+	return f.suffixed(integer)
 }
 
 // prefixedDigits returns the digit run of class c in form f that follows a
@@ -217,12 +226,12 @@ func BinaryInteger(opts ...NumberOption) bytescan.Rule {
 // point, and with Suffixes a suffix ends the number.
 func Decimal(opts ...NumberOption) bytescan.Rule {
 	f := codeNumberFormOf(opts)
-	return f.suffixed(f.orWithoutInteger(
-		core.Sequence(f.integerPart(), f.pointFraction(core.ASCIIDigit, nil)),
-		func() bytescan.Rule {
-			return core.Sequence(core.Literal("."), f.digits(core.ASCIIDigit))
-		},
-	))
+	withInteger := core.Sequence(f.integerPart(), f.pointFraction(core.ASCIIDigit, nil))
+	withoutInteger := func() bytescan.Rule {
+		return core.Sequence(core.Literal("."), f.digits(core.ASCIIDigit))
+	}
+	number := f.orWithoutInteger(withInteger, withoutInteger)
+	return f.suffixed(number)
 }
 
 // Float returns a rule for a floating-point number with a fraction, an
@@ -241,15 +250,15 @@ func Decimal(opts ...NumberOption) bytescan.Rule {
 func Float(opts ...NumberOption) bytescan.Rule {
 	f := codeNumberFormOf(opts)
 	exp := func() bytescan.Rule { return f.exponent("eE") }
-	return f.suffixed(f.orWithoutInteger(
-		core.Sequence(
-			f.integerPart(),
-			core.Choice(f.pointFraction(core.ASCIIDigit, exp()), exp()),
-		),
-		func() bytescan.Rule {
-			return core.Sequence(core.Literal("."), f.digits(core.ASCIIDigit), core.Optional(exp()))
-		},
-	))
+	withInteger := core.Sequence(
+		f.integerPart(),
+		core.Choice(f.pointFraction(core.ASCIIDigit, exp()), exp()),
+	)
+	withoutInteger := func() bytescan.Rule {
+		return core.Sequence(core.Literal("."), f.digits(core.ASCIIDigit), core.Optional(exp()))
+	}
+	number := f.orWithoutInteger(withInteger, withoutInteger)
+	return f.suffixed(number)
 }
 
 // HexFloat returns a rule for a hexadecimal floating-point number, as C99 and
@@ -271,16 +280,22 @@ func HexFloat(opts ...NumberOption) bytescan.Rule {
 	f := codeNumberFormOf(opts)
 	hex := core.ASCIIHexDigit
 	exp := func() bytescan.Rule { return f.exponent("pP") }
-	var mantissa bytescan.Rule
+	var body bytescan.Rule
 	if f.optionalExponent {
-		mantissa = f.orWithoutInteger(
-			core.Sequence(f.prefixedDigits(hex), core.Choice(f.pointFraction(hex, exp()), exp())),
+		body = f.orWithoutInteger(
+			core.Sequence(
+				f.prefixedDigits(hex),
+				core.Choice(
+					f.pointFraction(hex, exp()),
+					exp(),
+				),
+			),
 			func() bytescan.Rule {
 				return core.Sequence(core.Literal("."), f.digits(hex), core.Optional(exp()))
 			},
 		)
 	} else {
-		mantissa = core.Sequence(
+		body = core.Sequence(
 			f.orWithoutInteger(
 				core.Sequence(f.prefixedDigits(hex), core.Optional(f.pointFraction(hex, nil))),
 				func() bytescan.Rule { return core.Sequence(core.Literal("."), f.digits(hex)) },
@@ -288,7 +303,8 @@ func HexFloat(opts ...NumberOption) bytescan.Rule {
 			exp(),
 		)
 	}
-	return f.suffixed(core.Sequence(core.Literal("0"), core.Rune(core.RuneSet("xX")), mantissa))
+	number := core.Sequence(core.Literal("0"), core.Rune(core.RuneSet("xX")), body)
+	return f.suffixed(number)
 }
 
 // Exponent returns a rule for an exponent: one rune of marks, an optional

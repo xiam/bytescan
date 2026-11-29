@@ -33,11 +33,36 @@ type costCase struct {
 }
 
 var costCases = []costCase{
-	{name: "json", input: jsonInput, newCursor: textCursor, addRules: addJSONRules},
-	{name: "code", input: codeInput, newCursor: textCursor, addRules: addCodeRules},
-	{name: "slip", input: slipInput, newCursor: byteCursor, addRules: addSLIPRules},
-	{name: "stream", input: streamInput, newCursor: textCursor, addRules: addLineRules},
-	{name: "large", input: largeInput, newCursor: textCursor, addRules: addLargeRules},
+	{
+		name:      "json",
+		input:     jsonInput,
+		newCursor: textCursor,
+		addRules:  addJSONRules,
+	},
+	{
+		name:      "code",
+		input:     codeInput,
+		newCursor: textCursor,
+		addRules:  addCodeRules,
+	},
+	{
+		name:      "slip",
+		input:     slipInput,
+		newCursor: byteCursor,
+		addRules:  addSLIPRules,
+	},
+	{
+		name:      "stream",
+		input:     streamInput,
+		newCursor: textCursor,
+		addRules:  addLineRules,
+	},
+	{
+		name:      "large",
+		input:     largeInput,
+		newCursor: textCursor,
+		addRules:  addLargeRules,
+	},
 }
 
 func textCursor(r io.Reader) bytescan.Cursor { return cursor.NewReader(r) }

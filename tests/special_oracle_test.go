@@ -158,7 +158,8 @@ func TestSpecialMatchesRegexpOracle(t *testing.T) {
 				"http://a/b%2g", "http://:80", "http://@a", "http://a:b@c:d", "http://a?b#c?d/e", "http://a#b#c",
 				"http:/a", "https", "ftp:", "mailto:a@b", "http://é", "http://a/é", "http://a b", "http://a>", "httpſ://a", "HTTPſ://a",
 			},
-			alphabet: "h:/a@%1[]", maxLen: 4,
+			alphabet: "h:/a@%1[]",
+			maxLen:   4,
 		},
 		{
 			name:  "URL after scheme",
@@ -175,7 +176,8 @@ func TestSpecialMatchesRegexpOracle(t *testing.T) {
 				"a@" + strings.Repeat("b", 63), "a@" + strings.Repeat("b", 64), "a@" + strings.Repeat("b", 62) + "-c",
 				"a@" + strings.Repeat("b", 62) + "-", "\"a\"@b", "a@é", "é@a", "a@b.c-",
 			},
-			alphabet: "a@.-é", maxLen: 5,
+			alphabet: "a@.-é",
+			maxLen:   5,
 		},
 	}
 

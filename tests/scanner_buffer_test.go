@@ -488,7 +488,11 @@ func longTokenText(n int) string {
 // its rune count, its line and column, and its byte span.
 func longTokenLine(tok *bytescan.Token) string {
 	s := tok.Span()
-	return fmt.Sprintf("%s +%d @%d:%d [%d,%d)", tok.Type(), s.Runes(), tok.Line(), tok.Column(), s.Start().ByteOffset(), s.End().ByteOffset())
+	return fmt.Sprintf("%s +%d @%d:%d [%d,%d)",
+		tok.Type(), s.Runes(),
+		tok.Line(), tok.Column(),
+		s.Start().ByteOffset(), s.End().ByteOffset(),
+	)
 }
 
 // halfBackProbe counts what the pushback chains of newHalfBackRule are shown.

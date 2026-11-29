@@ -68,7 +68,12 @@ func (r *carryRun) next(sc *Scanner) *Token {
 		ctx = "error: " + cerr.Error()
 	}
 	r.log = append(r.log, fmt.Sprintf("%s %q %v %d-%d %+v context %q cursor %+v",
-		tok.Type(), tok.Text(), tok.Span(), tok.Span().Start().ByteOffset(), tok.Span().End().ByteOffset(), la, ctx, r.cur.Cursor()))
+		tok.Type(), tok.Text(), tok.Span(),
+		tok.Span().Start().ByteOffset(), tok.Span().End().ByteOffset(),
+		la,
+		ctx,
+		r.cur.Cursor(),
+	))
 	return tok
 }
 

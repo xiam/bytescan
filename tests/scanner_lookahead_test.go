@@ -141,12 +141,36 @@ func TestLookaheadTwoCandidateEnds(t *testing.T) {
 	abcd := bytescan.NewTokenFromString(lexTypeR, "abcd", 0)
 
 	runLookaheadCases(t, []lookaheadCase{
-		{name: "X right after abcd", input: "abcdX", expected: tokensWith(ab, "cdX")},
-		{name: "X after dots", input: "abcd...X", expected: tokensWith(ab, "cd...X")},
-		{name: "Y right after abcd", input: "abcdY", expected: tokensWith(abcd, "Y")},
-		{name: "Y after dots", input: "abcd..Y", expected: tokensWith(abcd, "..Y")},
-		{name: "other symbol", input: "abcd..Z", expected: unknownTokens("abcd..Z", 0)},
-		{name: "end of input", input: "abcd", expected: unknownTokens("abcd", 0)},
+		{
+			name:     "X right after abcd",
+			input:    "abcdX",
+			expected: tokensWith(ab, "cdX"),
+		},
+		{
+			name:     "X after dots",
+			input:    "abcd...X",
+			expected: tokensWith(ab, "cd...X"),
+		},
+		{
+			name:     "Y right after abcd",
+			input:    "abcdY",
+			expected: tokensWith(abcd, "Y"),
+		},
+		{
+			name:     "Y after dots",
+			input:    "abcd..Y",
+			expected: tokensWith(abcd, "..Y"),
+		},
+		{
+			name:     "other symbol",
+			input:    "abcd..Z",
+			expected: unknownTokens("abcd..Z", 0),
+		},
+		{
+			name:     "end of input",
+			input:    "abcd",
+			expected: unknownTokens("abcd", 0),
+		},
 	}, func(lx *bytescan.Scanner) {
 		lx.MustAddRule(lexTypeR, rule)
 	})
@@ -165,9 +189,21 @@ func TestLookaheadKeywordBoundary(t *testing.T) {
 	keyword := bytescan.NewTokenFromString(lexTypeFor, "for", 0)
 
 	runLookaheadCases(t, []lookaheadCase{
-		{name: "before a parenthesis", input: "for (", expected: tokensWith(keyword, " (")},
-		{name: "at end of input", input: "for", expected: []*bytescan.Token{keyword}},
-		{name: "inside a longer word", input: "format", expected: unknownTokens("format", 0)},
+		{
+			name:     "before a parenthesis",
+			input:    "for (",
+			expected: tokensWith(keyword, " ("),
+		},
+		{
+			name:     "at end of input",
+			input:    "for",
+			expected: []*bytescan.Token{keyword},
+		},
+		{
+			name:     "inside a longer word",
+			input:    "format",
+			expected: unknownTokens("format", 0),
+		},
 	}, func(lx *bytescan.Scanner) {
 		lx.MustAddRule(lexTypeFor, forRule)
 	})
@@ -191,9 +227,21 @@ func TestRuleAuthoringEOFPushbackExample(t *testing.T) {
 			input:    "ab cd",
 			expected: append(unknownTokens("ab ", 0), bytescan.NewTokenFromString(lexTypeWord, "cd", 3)),
 		},
-		{name: "letters before a space", input: "ab ", expected: unknownTokens("ab ", 0)},
-		{name: "no letter", input: "1", expected: unknownTokens("1", 0)},
-		{name: "empty input", input: "", expected: nil},
+		{
+			name:     "letters before a space",
+			input:    "ab ",
+			expected: unknownTokens("ab ", 0),
+		},
+		{
+			name:     "no letter",
+			input:    "1",
+			expected: unknownTokens("1", 0),
+		},
+		{
+			name:     "empty input",
+			input:    "",
+			expected: nil,
+		},
 	}, func(lx *bytescan.Scanner) {
 		lx.MustAddRule(lexTypeWord, newLettersAtEndRule())
 	})
@@ -248,17 +296,37 @@ func TestLookaheadRulesAtEndOfInput(t *testing.T) {
 	ab := bytescan.NewTokenFromString(lexTypeR, "ab", 0)
 	t.Run("ab|abcd(?=ef)", func(t *testing.T) {
 		runLookaheadCases(t, []lookaheadCase{
-			{name: "abc", input: "abc", expected: tokensWith(ab, "c")},
-			{name: "abcd", input: "abcd", expected: tokensWith(ab, "cd")},
-			{name: "abcde", input: "abcde", expected: tokensWith(ab, "cde")},
+			{
+				name:     "abc",
+				input:    "abc",
+				expected: tokensWith(ab, "c"),
+			},
+			{
+				name:     "abcd",
+				input:    "abcd",
+				expected: tokensWith(ab, "cd"),
+			},
+			{
+				name:     "abcde",
+				input:    "abcde",
+				expected: tokensWith(ab, "cde"),
+			},
 		}, func(lx *bytescan.Scanner) {
 			lx.MustAddRule(lexTypeR, newGrowingAcceptRule())
 		})
 	})
 	t.Run("ab(?=c)|ab.*z", func(t *testing.T) {
 		runLookaheadCases(t, []lookaheadCase{
-			{name: "abc", input: "abc", expected: tokensWith(ab, "c")},
-			{name: "abcx", input: "abcx", expected: tokensWith(ab, "cx")},
+			{
+				name:     "abc",
+				input:    "abc",
+				expected: tokensWith(ab, "c"),
+			},
+			{
+				name:     "abcx",
+				input:    "abcx",
+				expected: tokensWith(ab, "cx"),
+			},
 		}, func(lx *bytescan.Scanner) {
 			lx.MustAddRule(lexTypeR, newUnboundedLongerRule())
 		})
@@ -331,12 +399,36 @@ func TestLookaheadDelayedAcceptance(t *testing.T) {
 			input:    "abcdefgh",
 			expected: []*bytescan.Token{bytescan.NewTokenFromString(lexTypeMatch, "abcdefgh", 0)},
 		},
-		{name: "longer branch fails at g", input: "abcdefxx", expected: tokensWith(abcd, "efxx")},
-		{name: "end of input after the lookahead", input: "abcdef", expected: tokensWith(abcd, "ef")},
-		{name: "end of input inside the longer branch", input: "abcdefg", expected: tokensWith(abcd, "efg")},
-		{name: "longer branch fails at h", input: "abcdefgX", expected: tokensWith(abcd, "efgX")},
-		{name: "end of input inside the lookahead", input: "abcde", expected: unknownTokens("abcde", 0)},
-		{name: "lookahead fails", input: "abcdX", expected: unknownTokens("abcdX", 0)},
+		{
+			name:     "longer branch fails at g",
+			input:    "abcdefxx",
+			expected: tokensWith(abcd, "efxx"),
+		},
+		{
+			name:     "end of input after the lookahead",
+			input:    "abcdef",
+			expected: tokensWith(abcd, "ef"),
+		},
+		{
+			name:     "end of input inside the longer branch",
+			input:    "abcdefg",
+			expected: tokensWith(abcd, "efg"),
+		},
+		{
+			name:     "longer branch fails at h",
+			input:    "abcdefgX",
+			expected: tokensWith(abcd, "efgX"),
+		},
+		{
+			name:     "end of input inside the lookahead",
+			input:    "abcde",
+			expected: unknownTokens("abcde", 0),
+		},
+		{
+			name:     "lookahead fails",
+			input:    "abcdX",
+			expected: unknownTokens("abcdX", 0),
+		},
 		{
 			name:  "two tokens",
 			input: "abcdefghabcdef",
@@ -391,10 +483,26 @@ func TestLookaheadUnboundedReadAheadHitsByteBound(t *testing.T) {
 	})
 
 	runLookaheadCases(t, []lookaheadCase{
-		{name: "default scanner, same input", input: exceeds, expected: tokensWith(ab, exceeds[2:])},
-		{name: "longer branch completes", input: "abcxz", expected: []*bytescan.Token{bytescan.NewTokenFromString(lexTypeMatch, "abcxz", 0)}},
-		{name: "newline ends the longer branch", input: "abc\nz", expected: tokensWith(ab, "c\nz")},
-		{name: "lookahead fails", input: "abxx", expected: unknownTokens("abxx", 0)},
+		{
+			name:     "default scanner, same input",
+			input:    exceeds,
+			expected: tokensWith(ab, exceeds[2:]),
+		},
+		{
+			name:     "longer branch completes",
+			input:    "abcxz",
+			expected: []*bytescan.Token{bytescan.NewTokenFromString(lexTypeMatch, "abcxz", 0)},
+		},
+		{
+			name:     "newline ends the longer branch",
+			input:    "abc\nz",
+			expected: tokensWith(ab, "c\nz"),
+		},
+		{
+			name:     "lookahead fails",
+			input:    "abxx",
+			expected: unknownTokens("abxx", 0),
+		},
 	}, func(lx *bytescan.Scanner) {
 		lx.MustAddRule(lexTypeMatch, newUnboundedLongerRule())
 	})

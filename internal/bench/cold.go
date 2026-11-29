@@ -56,8 +56,9 @@ func coldBudgetInput() ([]byte, error) {
 // the last 15 runes, so a deterministic automaton of it has 2^15 states.
 func overBudgetRules() []rule {
 	ab := core.Rune(core.RuneSet("ab"))
+	over := core.Sequence(core.ZeroOrMore(ab), core.Literal("a"), core.Repeat(ab, 14, 14))
 	return []rule{
-		{"OVER", core.Sequence(core.ZeroOrMore(ab), core.Literal("a"), core.Repeat(ab, 14, 14))},
+		{"OVER", over},
 		{"AB", core.RuneRun(core.RuneSet("ab"))},
 		{"SPACE", core.RuneRun(core.RuneSet(" "))},
 	}

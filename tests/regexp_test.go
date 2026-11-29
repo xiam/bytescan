@@ -23,12 +23,36 @@ func TestLiteralAlternationPrefixAlternative(t *testing.T) {
 		input        string
 		match        string
 	}{
-		{alternatives: []string{"a", "ab"}, input: "ax", match: "a"},
-		{alternatives: []string{"a", "ab"}, input: "ab", match: "ab"},
-		{alternatives: []string{"ab", "a"}, input: "ax", match: "a"},
-		{alternatives: []string{"if", "ifelse", "for"}, input: "ifels", match: "if"},
-		{alternatives: []string{"if", "ifelse", "for"}, input: "ifelsex", match: "ifelse"},
-		{alternatives: []string{"é", "éa"}, input: "éx", match: "é"},
+		{
+			alternatives: []string{"a", "ab"},
+			input:        "ax",
+			match:        "a",
+		},
+		{
+			alternatives: []string{"a", "ab"},
+			input:        "ab",
+			match:        "ab",
+		},
+		{
+			alternatives: []string{"ab", "a"},
+			input:        "ax",
+			match:        "a",
+		},
+		{
+			alternatives: []string{"if", "ifelse", "for"},
+			input:        "ifels",
+			match:        "if",
+		},
+		{
+			alternatives: []string{"if", "ifelse", "for"},
+			input:        "ifelsex",
+			match:        "ifelse",
+		},
+		{
+			alternatives: []string{"é", "éa"},
+			input:        "éx",
+			match:        "é",
+		},
 	}
 
 	for _, tc := range cases {
@@ -212,9 +236,21 @@ func TestRegexpConformance(t *testing.T) {
 			input: []string{"a", "ab", "ax", "abx", "b"},
 		},
 		{
-			expr:  `if|ifelse|for`,
-			rule:  newLiteralAlternationRule("if", "ifelse", "for"),
-			input: []string{"if", "ifelse", "for", "ifels", "if(", "forx", "f", "fo", "i", "ife", "ifel"},
+			expr: `if|ifelse|for`,
+			rule: newLiteralAlternationRule("if", "ifelse", "for"),
+			input: []string{
+				"if",
+				"ifelse",
+				"for",
+				"ifels",
+				"if(",
+				"forx",
+				"f",
+				"fo",
+				"i",
+				"ife",
+				"ifel",
+			},
 		},
 
 		// The shared rules of scanner_rules_test.go and cursor_test.go.
@@ -402,7 +438,11 @@ func TestRegexpWithoutOracle(t *testing.T) {
 				input:    "foofoo",
 				expected: tokensWith(bytescan.NewTokenFromString(lexTypeR, "foo", 0), "foo"),
 			},
-			{name: "xfoo", input: "xfoo", expected: unknownTokens("xfoo", 0)},
+			{
+				name:     "xfoo",
+				input:    "xfoo",
+				expected: unknownTokens("xfoo", 0),
+			},
 		}, func(lx *bytescan.Scanner) {
 			lx.MustAddRule(lexTypeR, newStartOfInputFooRule())
 		})
@@ -427,8 +467,16 @@ func TestRegexpWithoutOracle(t *testing.T) {
 					bytescan.NewTokenFromString(lexTypeR, `'b'`, 3),
 				},
 			},
-			{name: "no equal closing quote", input: `"abc'`, expected: unknownTokens(`"abc'`, 0)},
-			{name: "dot does not match a newline", input: "'a\nb'", expected: unknownTokens("'a\nb'", 0)},
+			{
+				name:     "no equal closing quote",
+				input:    `"abc'`,
+				expected: unknownTokens(`"abc'`, 0),
+			},
+			{
+				name:     "dot does not match a newline",
+				input:    "'a\nb'",
+				expected: unknownTokens("'a\nb'", 0),
+			},
 		}, func(lx *bytescan.Scanner) {
 			lx.MustAddRule(lexTypeR, newBackreferenceQuoteRule())
 		})
@@ -480,7 +528,11 @@ func TestRegexpScannerLevelPatterns(t *testing.T) {
 				input:    "abcdefxx",
 				expected: tokensWith(bytescan.NewTokenFromString(lexTypeLookahead, "abcd", 0), "efxx"),
 			},
-			{name: "abcdxx", input: "abcdxx", expected: unknownTokens("abcdxx", 0)},
+			{
+				name:     "abcdxx",
+				input:    "abcdxx",
+				expected: unknownTokens("abcdxx", 0),
+			},
 		}
 
 		t.Run("lookahead rule registered first", func(t *testing.T) {
@@ -521,15 +573,51 @@ func TestRegexpScannerLevelPatterns(t *testing.T) {
 		}
 
 		cases := []lookaheadCase{
-			{name: "for", input: "for", expected: []*bytescan.Token{keyword(0)}},
-			{name: "for(", input: "for(", expected: []*bytescan.Token{keyword(0), unknown("(", 3)}},
-			{name: " for ", input: " for ", expected: []*bytescan.Token{unknown(" ", 0), keyword(1), unknown(" ", 4)}},
-			{name: "xfor", input: "xfor", expected: []*bytescan.Token{wordRun("xfor", 0)}},
-			{name: "format", input: "format", expected: []*bytescan.Token{wordRun("format", 0)}},
-			{name: "for_1", input: "for_1", expected: []*bytescan.Token{wordRun("for_1", 0)}},
-			{name: "1for", input: "1for", expected: []*bytescan.Token{wordRun("1for", 0)}},
-			{name: "99for", input: "99for", expected: []*bytescan.Token{wordRun("99for", 0)}},
-			{name: "1for(", input: "1for(", expected: []*bytescan.Token{wordRun("1for", 0), unknown("(", 4)}},
+			{
+				name:     "for",
+				input:    "for",
+				expected: []*bytescan.Token{keyword(0)},
+			},
+			{
+				name:     "for(",
+				input:    "for(",
+				expected: []*bytescan.Token{keyword(0), unknown("(", 3)},
+			},
+			{
+				name:     " for ",
+				input:    " for ",
+				expected: []*bytescan.Token{unknown(" ", 0), keyword(1), unknown(" ", 4)},
+			},
+			{
+				name:     "xfor",
+				input:    "xfor",
+				expected: []*bytescan.Token{wordRun("xfor", 0)},
+			},
+			{
+				name:     "format",
+				input:    "format",
+				expected: []*bytescan.Token{wordRun("format", 0)},
+			},
+			{
+				name:     "for_1",
+				input:    "for_1",
+				expected: []*bytescan.Token{wordRun("for_1", 0)},
+			},
+			{
+				name:     "1for",
+				input:    "1for",
+				expected: []*bytescan.Token{wordRun("1for", 0)},
+			},
+			{
+				name:     "99for",
+				input:    "99for",
+				expected: []*bytescan.Token{wordRun("99for", 0)},
+			},
+			{
+				name:     "1for(",
+				input:    "1for(",
+				expected: []*bytescan.Token{wordRun("1for", 0), unknown("(", 4)},
+			},
 		}
 
 		setup := func(lx *bytescan.Scanner) {
