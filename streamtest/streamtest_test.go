@@ -327,7 +327,9 @@ func TestCeilingContract(t *testing.T) {
 	}
 	require.Truef(t, defaultBudget == wantBudget, "default budget is %d, want %d", defaultBudget, wantBudget)
 	if !Long() && DefaultCeiling(DefaultBudget()) != DefaultCeiling(wantBudget) {
-		assert.Failf(t, "unexpected test state", "DefaultCeiling(DefaultBudget()) = %d, want the formula value %d", DefaultCeiling(DefaultBudget()), DefaultCeiling(wantBudget))
+		assert.Failf(t, "unexpected test state", "DefaultCeiling(DefaultBudget()) = %d, want the formula value %d",
+			DefaultCeiling(DefaultBudget()), DefaultCeiling(wantBudget),
+		)
 	}
 
 	// An implicit budget gets 48 KiB under the race detector and the formula
@@ -366,7 +368,10 @@ func TestCeilingContract(t *testing.T) {
 	g := NewGenerator(1, lineRecord)
 	*long = saved
 	if g.Budget() != LongBudget || defaultCeiling(g) != 16<<20 || defaultBaselineAfter(g) != 0 {
-		assert.Failf(t, "unexpected test state", "long run: budget %d, ceiling %d, baseline after %d; want %d, %d, 0", g.Budget(), defaultCeiling(g), defaultBaselineAfter(g), LongBudget, 16<<20)
+		assert.Failf(t, "unexpected test state", "long run: budget %d, ceiling %d, baseline after %d; want %d, %d, 0",
+			g.Budget(), defaultCeiling(g), defaultBaselineAfter(g),
+			LongBudget, 16<<20,
+		)
 	}
 
 	// Run enforces the implicit default, and its baseline waits for the first
@@ -403,7 +408,10 @@ func TestBaselineRule(t *testing.T) {
 		require.NoError(t, err)
 	}
 	if early[0].pos >= cursorBuffer || early[0].read < cursorBuffer {
-		require.FailNowf(t, "unexpected test state", "without the rule, the first sample is at %d bytes of tokens and %d bytes read; want the reader past %d bytes before the tokens", early[0].pos, early[0].read, cursorBuffer)
+		require.FailNowf(t, "unexpected test state", "without the rule, the first sample is at %d bytes of tokens and %d bytes read; want the reader past %d bytes before the tokens",
+			early[0].pos, early[0].read,
+			cursorBuffer,
+		)
 	}
 
 	var moved []samplePoint
@@ -414,7 +422,11 @@ func TestBaselineRule(t *testing.T) {
 	every := int64(budget / 16)
 	{
 		first := moved[0].pos
-		require.Falsef(t, first < cursorBuffer || first >= cursorBuffer+every, "baseline at %d bytes of tokens, want the first sample at or after %d, before %d", first, cursorBuffer, cursorBuffer+every)
+		require.Falsef(t, first < cursorBuffer || first >= cursorBuffer+every,
+			"baseline at %d bytes of tokens, want the first sample at or after %d, before %d",
+			first,
+			cursorBuffer, cursorBuffer+every,
+		)
 	}
 	require.Falsef(t, len(moved) < 2 || len(moved) >= len(early), "took %d samples with the rule and %d without", len(moved), len(early))
 
@@ -428,7 +440,11 @@ func TestBaselineRule(t *testing.T) {
 	}
 	{
 		first := custom[0].pos
-		require.Falsef(t, first < cursorBuffer || first >= cursorBuffer+interval, "with a %d-byte interval, baseline at %d bytes of tokens, want from %d to %d", interval, first, cursorBuffer, cursorBuffer+interval)
+		require.Falsef(t, first < cursorBuffer || first >= cursorBuffer+interval,
+			"with a %d-byte interval, baseline at %d bytes of tokens, want from %d to %d",
+			interval, first,
+			cursorBuffer, cursorBuffer+interval,
+		)
 	}
 	for i := 1; i < len(custom)-1; i++ {
 		{

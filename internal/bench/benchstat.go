@@ -130,7 +130,9 @@ func parseBenchstat(out []byte) (comparison, error) {
 		if len(lines) == 0 {
 			continue
 		}
-		rows, err := csv.NewReader(strings.NewReader(strings.Join(lines, "\n"))).ReadAll()
+		tableText := strings.Join(lines, "\n")
+		reader := csv.NewReader(strings.NewReader(tableText))
+		rows, err := reader.ReadAll()
 		if err != nil && !errors.Is(err, io.EOF) {
 			return comparison{}, fmt.Errorf("bench: benchstat output: %w", err)
 		}
@@ -236,7 +238,9 @@ func parseSummary(out []byte) (map[string]stat, error) {
 		if len(lines) == 0 {
 			continue
 		}
-		rows, err := csv.NewReader(strings.NewReader(strings.Join(lines, "\n"))).ReadAll()
+		tableText := strings.Join(lines, "\n")
+		reader := csv.NewReader(strings.NewReader(tableText))
+		rows, err := reader.ReadAll()
 		if err != nil && !errors.Is(err, io.EOF) {
 			return nil, fmt.Errorf("bench: benchstat output: %w", err)
 		}

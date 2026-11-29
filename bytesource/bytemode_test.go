@@ -54,13 +54,25 @@ func TestHighBytePositions(t *testing.T) {
 			runs++
 		}
 		if l.Offset() != off || l.RuneOffset() != off || l.ByteOffset() != off {
-			require.FailNowf(t, "unexpected test state", "token %d (%s): Offset %d, RuneOffset %d, ByteOffset %d; want the file offset %d", i, l.Type(), l.Offset(), l.RuneOffset(), l.ByteOffset(), off)
+			require.FailNowf(t, "unexpected test state", "token %d (%s): Offset %d, RuneOffset %d, ByteOffset %d; want the file offset %d",
+				i, l.Type(),
+				l.Offset(), l.RuneOffset(), l.ByteOffset(),
+				off,
+			)
 		}
 		if l.Len() != n || l.Span().Bytes() != n || l.Span().Runes() != n {
-			require.FailNowf(t, "unexpected test state", "token %d (%s): Len %d, Span.Bytes %d, Span.Runes %d; want its length in bytes %d", i, l.Type(), l.Len(), l.Span().Bytes(), l.Span().Runes(), n)
+			require.FailNowf(t, "unexpected test state", "token %d (%s): Len %d, Span.Bytes %d, Span.Runes %d; want its length in bytes %d",
+				i, l.Type(),
+				l.Len(), l.Span().Bytes(), l.Span().Runes(),
+				n,
+			)
 		}
 		if got := Bytes(l.Text()); !bytes.Equal(got, in[off:off+n]) {
-			require.FailNowf(t, "unexpected test state", "token %d (%s): bytes % x, want % x", i, l.Type(), got, in[off:off+n])
+			require.FailNowf(t, "unexpected test state", "token %d (%s): bytes % x, want % x",
+				i, l.Type(),
+				got,
+				in[off:off+n],
+			)
 		}
 		off += n
 	}
@@ -79,7 +91,11 @@ func TestHighByteGuard(t *testing.T) {
 	}
 
 	ls := lexBytes(t, in, rules, bytescan.WithMaxTokenBytes(n))
-	require.Falsef(t, len(ls) != 1 || ls[0].Type() != "HIGH" || ls[0].Len() != n || ls[0].Span().Bytes() != n, "with a guard of %d: got %d tokens, want one HIGH token of %d bytes", n, len(ls), n)
+	require.Len(t, ls, 1, "with a guard of %d: expected one HIGH token", n)
+	high := ls[0]
+	require.Equal(t, bytescan.TokenType("HIGH"), high.Type())
+	require.Equal(t, n, high.Len(), "HIGH length")
+	require.Equal(t, n, high.Span().Bytes(), "HIGH span in bytes")
 
 	lx := bytescan.NewWithCursorOptions(NewCursor(bytes.NewReader(in)), bytescan.WithMaxTokenBytes(n-1))
 	rules(lx)
@@ -103,7 +119,11 @@ func TestByteLineColumn(t *testing.T) {
 	require.Truef(t, len(ls) == len(want), "got %d tokens, want one per byte (%d)", len(ls), len(want))
 	for i, l := range ls {
 		if got := (pos{l.Line(), l.Column()}); got != want[i] {
-			assert.Failf(t, "unexpected test state", "byte %d (%02x): line %d, column %d; want line %d, column %d", i, in[i], got.line, got.column, want[i].line, want[i].column)
+			assert.Failf(t, "unexpected test state", "byte %d (%02x): line %d, column %d; want line %d, column %d",
+				i, in[i],
+				got.line, got.column,
+				want[i].line, want[i].column,
+			)
 		}
 	}
 }
@@ -186,7 +206,12 @@ func TestLexRetainedBytes(t *testing.T) {
 	leaky := func(cur bytescan.Cursor) *lenField { return newLenField(cur, false) }
 
 	ls := streamtest.LexRetainedBytes(t, bytes.NewReader(in), n, released)
-	require.Falsef(t, len(ls) != 2 || ls[1].Type() != "DATA" || ls[1].Len() != n || ls[1].Span().Bytes() != n || ls[1].ByteOffset() != 1, "released driver: got %d tokens, want LEN and one DATA token of %d bytes at byte offset 1", len(ls), n)
+	require.Len(t, ls, 2, "released driver: expected LEN and DATA")
+	data := ls[1]
+	require.Equal(t, bytescan.TokenType("DATA"), data.Type())
+	require.Equal(t, n, data.Len(), "DATA length")
+	require.Equal(t, n, data.Span().Bytes(), "DATA span in bytes")
+	require.Equal(t, 1, data.ByteOffset(), "DATA byte offset")
 
 	msg := fails(t, func(tb testing.TB) {
 		streamtest.LexRetainedBytes(tb, bytes.NewReader(in), n, leaky)

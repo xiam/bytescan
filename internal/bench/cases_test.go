@@ -55,7 +55,8 @@ func TestCaseInputs(t *testing.T) {
 	in := input(t, cases()[0])
 	half := in[:golangSourceSize]
 	sum := sha256.Sum256(half)
-	assert.Falsef(t, hex.EncodeToString(sum[:]) != golangSourceSHA256 || !bytes.Equal(half, in[golangSourceSize:]), "json: the input is not golang_source.json twice")
+	assert.Equal(t, golangSourceSHA256, hex.EncodeToString(sum[:]), "JSON corpus digest")
+	assert.True(t, bytes.Equal(half, in[golangSourceSize:]), "JSON corpus contains two equal halves")
 
 	// large is four runs of 1 MiB of 'a' between single spaces.
 	tok := bytes.Repeat([]byte("a"), mib)

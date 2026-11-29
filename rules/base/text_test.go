@@ -68,24 +68,71 @@ func TestTextMultilingualStreams(t *testing.T) {
 
 	runStreamCases(t, []streamCase{
 		// English.
-		{"I don't know...", []string{w("I", 0), sp(" ", 1), w("don't", 2), sp(" ", 7), w("know", 8), p("...", 12)}},
+		{"I don't know...", []string{
+			w("I", 0),
+			sp(" ", 1),
+			w("don't", 2),
+			sp(" ", 7),
+			w("know", 8),
+			p("...", 12),
+		}},
 		{"A well-known fact costs $3,500.25?!", []string{
 			w("A", 0), sp(" ", 1), w("well-known", 2), sp(" ", 12), w("fact", 13), sp(" ", 17),
 			w("costs", 18), sp(" ", 23), s("$", 24), n("3,500.25", 25), p("?!", 33),
 		}},
-		{"'word' and word'", []string{p("'", 0), w("word", 1), p("'", 5), sp(" ", 6), w("and", 7), sp(" ", 10), w("word", 11), p("'", 15)}},
-		{"rock’n’roll, 12.5% off", []string{w("rock’n’roll", 0), p(",", 11), sp(" ", 12), n("12.5%", 13), sp(" ", 18), w("off", 19)}},
-		{"well--known -x y-", []string{w("well", 0), p("--", 4), w("known", 6), sp(" ", 11), p("-", 12), w("x", 13), sp(" ", 14), w("y", 15), p("-", 16)}},
+		{"'word' and word'", []string{
+			p("'", 0),
+			w("word", 1),
+			p("'", 5),
+			sp(" ", 6),
+			w("and", 7),
+			sp(" ", 10),
+			w("word", 11),
+			p("'", 15),
+		}},
+		{"rock’n’roll, 12.5% off", []string{
+			w("rock’n’roll", 0),
+			p(",", 11),
+			sp(" ", 12),
+			n("12.5%", 13),
+			sp(" ", 18),
+			w("off", 19),
+		}},
+		{"well--known -x y-", []string{
+			w("well", 0),
+			p("--", 4),
+			w("known", 6),
+			sp(" ", 11),
+			p("-", 12),
+			w("x", 13),
+			sp(" ", 14),
+			w("y", 15),
+			p("-", 16),
+		}},
 
 		// French, NFC and NFD.
 		{"L'été coûte 3,5 €.", []string{
 			w("L'été", 0), sp(" ", 5), w("coûte", 6), sp(" ", 11), n("3", 12), p(",", 13), n("5", 14), sp(" ", 15), s("€", 16), p(".", 17),
 		}},
 		{"l'" + nfdEAcute + "t" + nfdEAcute, []string{w("l'"+nfdEAcute+"t"+nfdEAcute, 0)}},
-		{"« Bonjour » ", []string{p("«", 0), sp(" ", 1), w("Bonjour", 2), sp(" ", 9), p("»", 10), sp(" ", 11)}},
+		{"« Bonjour » ", []string{
+			p("«", 0),
+			sp(" ", 1),
+			w("Bonjour", 2),
+			sp(" ", 9),
+			p("»", 10),
+			sp(" ", 11),
+		}},
 
 		// German, NFC and NFD.
-		{"Grüße aus München!", []string{w("Grüße", 0), sp(" ", 5), w("aus", 6), sp(" ", 9), w("München", 10), p("!", 17)}},
+		{"Grüße aus München!", []string{
+			w("Grüße", 0),
+			sp(" ", 5),
+			w("aus", 6),
+			sp(" ", 9),
+			w("München", 10),
+			p("!", 17),
+		}},
 		{"M" + nfdUUmlaut + "nchen", []string{w("M"+nfdUUmlaut+"nchen", 0)}},
 
 		// Greek, NFC and NFD.
@@ -93,7 +140,16 @@ func TestTextMultilingualStreams(t *testing.T) {
 		{nfdAlphaAcc + "λλο", []string{w(nfdAlphaAcc+"λλο", 0)}},
 
 		// Russian, NFC and NFD.
-		{"Привет, мир — 100%", []string{w("Привет", 0), p(",", 6), sp(" ", 7), w("мир", 8), sp(" ", 11), p("—", 12), sp(" ", 13), n("100%", 14)}},
+		{"Привет, мир — 100%", []string{
+			w("Привет", 0),
+			p(",", 6),
+			sp(" ", 7),
+			w("мир", 8),
+			sp(" ", 11),
+			p("—", 12),
+			sp(" ", 13),
+			n("100%", 14),
+		}},
 		{"мо" + nfdShortI + " дом", []string{w("мо"+nfdShortI, 0), sp(" ", 4), w("дом", 5)}},
 
 		// Han and Thai, which write words without spaces. Word does not stop

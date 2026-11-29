@@ -61,7 +61,10 @@ func TestImportIndependence(t *testing.T) {
 					continue
 				}
 				if !allowedImport(imp, isTest) {
-					assert.Failf(t, "unexpected test state", "%s imports %q; the cursor must import only the standard library, %s and %s%s", path, imp, positionPath, leanreadPath, testNote(isTest))
+					assert.Failf(t, "unexpected test state", "%s imports %q; the cursor must import only the standard library, %s and %s%s",
+						path, imp,
+						positionPath, leanreadPath, testNote(isTest),
+					)
 				}
 			}
 			if !isTest {

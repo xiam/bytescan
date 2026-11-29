@@ -37,9 +37,11 @@ func unicodeCases() []Case {
 // Unicode category of the input.
 func cjkRules() []rule {
 	number := core.RuneRun(core.UnicodeNumber)
+	fraction := core.Optional(core.Sequence(core.Literal("."), number))
+	decimal := core.Sequence(number, fraction)
 	return []rule{
 		{"WORD", core.RuneRun(core.UnicodeLetter)},
-		{"NUMBER", core.Sequence(number, core.Optional(core.Sequence(core.Literal("."), number)))},
+		{"NUMBER", decimal},
 		{"PUNCT", core.RuneRun(core.UnicodePunct)},
 		{"SYMBOL", core.RuneRun(core.UnicodeSymbol)},
 		{"SPACE", core.RuneRun(core.UnicodeSeparator.Or(core.ASCIISpace))},

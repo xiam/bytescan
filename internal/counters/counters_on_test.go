@@ -231,14 +231,18 @@ func TestCursorFillsOfARuneSource(t *testing.T) {
 	readRunes(t, r, 2)
 
 	c := cursorCounters(t, r)
-	require.Falsef(t, c.Fills != 2 || c.FillBytes != 5 || src.reads != 2, "after 2 runes: Fills %d, FillBytes %d, source reads %d; want 2, 5, 2", c.Fills, c.FillBytes, src.reads)
+	require.Equal(t, uint64(2), c.Fills, "fills after 2 runes")
+	require.Equal(t, uint64(5), c.FillBytes, "bytes filled after 2 runes")
+	require.Equal(t, 2, src.reads, "source reads after 2 runes")
 
 	{
 		_, _, err := r.ReadRune()
 		require.Truef(t, err == io.EOF, "ReadRune at the end = %v, want io.EOF", err)
 	}
 	c = cursorCounters(t, r)
-	require.Falsef(t, c.Fills != 3 || c.FillBytes != 5 || src.reads != 3, "at the end: Fills %d, FillBytes %d, source reads %d; want 3, 5, 3", c.Fills, c.FillBytes, src.reads)
+	require.Equal(t, uint64(3), c.Fills, "fills at EOF")
+	require.Equal(t, uint64(5), c.FillBytes, "bytes filled at EOF")
+	require.Equal(t, 3, src.reads, "source reads at EOF")
 }
 
 // aRun matches a+: it accepts each 'a' and stays active, and rejects any other
@@ -468,5 +472,8 @@ func TestScannerAbandons(t *testing.T) {
 	}
 
 	c := cursorCounters(t, r)
-	require.Falsef(t, c.Fills != 3 || c.FillBytes != 1 || c.Replays != 2 || c.ReplayBytes != 2, "cursor counters %+v: want 3 fills of 1 byte and 2 replays of 2 bytes", c)
+	require.Equal(t, uint64(3), c.Fills, "fills")
+	require.Equal(t, uint64(1), c.FillBytes, "bytes filled")
+	require.Equal(t, uint64(2), c.Replays, "replays")
+	require.Equal(t, uint64(2), c.ReplayBytes, "bytes replayed")
 }

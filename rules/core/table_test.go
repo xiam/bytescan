@@ -46,7 +46,12 @@ type tableSet struct {
 
 // one returns the rule set of one rule.
 func one(name string, r bytescan.Rule, alphabet string, tabled int) tableSet {
-	return tableSet{name: name, rules: []tableRule{{"R", r}}, alphabet: alphabet, tabled: tabled}
+	return tableSet{
+		name:     name,
+		rules:    []tableRule{{"R", r}},
+		alphabet: alphabet,
+		tabled:   tabled,
+	}
 }
 
 // handRun is a hand-written rule for a run of 'x': an opaque part.
@@ -71,7 +76,11 @@ func panicky(r rune) bool {
 // states.
 func overBudget() bytescan.Rule {
 	ab := core.Rune(core.RuneSet("ab"))
-	return core.Sequence(core.ZeroOrMore(ab), core.Literal("a"), core.Repeat(ab, 14, 14))
+	return core.Sequence(
+		core.ZeroOrMore(ab),
+		core.Literal("a"),
+		core.Repeat(ab, 14, 14),
+	)
 }
 
 // differentialSets returns the rule sets of the differential test. A set is
@@ -82,117 +91,301 @@ func differentialSets() []tableSet {
 		core.Literal(`\`),
 		core.Choice(
 			core.Rune(core.RuneSet(`"\/bfnrt`)),
-			core.Sequence(core.Literal("u"), core.Repeat(core.Rune(core.ASCIIHexDigit), 4, 4)),
+			core.Sequence(
+				core.Literal("u"),
+				core.Repeat(core.Rune(core.ASCIIHexDigit), 4, 4),
+			),
 		),
 	)
 	noLeadingZeros := base.NoLeadingZeros()
 	dataByte := bytesource.AnyByte.And(core.RuneSet(bytesource.Text("\xC0\xDB")).Not())
 	ab := core.RuneSet("ab")
 
+	jsonNumber := core.Sequence(
+		core.Optional(core.Literal("-")),
+		core.Choice(
+			base.Integer(noLeadingZeros),
+			base.Float(noLeadingZeros),
+		),
+	)
+
+	streamWord := core.Repeat(
+		core.Rune(core.RuneRange('a', 'z').Or(core.RuneRange('0', '9'))),
+		1,
+		1000,
+	)
+
+	literalChain := core.Sequence(
+		core.Literal("ab"),
+		core.Literal("c"),
+	)
+
+	literalAlternatives := core.Choice(
+		core.AnyLiteral("a", "abc", "b"),
+		core.Literal("ca"),
+	)
+
+	foldedSuffix := core.Sequence(
+		core.LiteralIgnoreCase("sk"),
+		core.Optional(core.AnyLiteralIgnoreCase("s", "kk")),
+	)
+
+	tiedKeyword := core.Choice(
+		core.Literal("if"),
+		core.Literal("fi"),
+	)
+
+	tiedLiteralPair := core.Sequence(
+		core.Literal("i"),
+		core.Literal("f"),
+	)
+
+	unicodePrefixAndRun := core.Sequence(
+		core.Rune(core.RuneSet("aé")),
+		core.RuneRun(core.RuneSet("éλ1")),
+	)
+
+	nihonWithOptionalSuffix := core.Sequence(
+		core.Literal("日本"),
+		core.Optional(core.Literal("語")),
+	)
+
+	unicodeDecimal := core.Sequence(
+		core.RuneRun(core.UnicodeNumber),
+		core.Optional(
+			core.Sequence(
+				core.Literal("."),
+				core.RuneRun(core.UnicodeNumber),
+			),
+		),
+	)
+
+	thumbWithOptionalModifier := core.Sequence(
+		core.Literal("👍"),
+		core.Optional(core.Rune(core.RuneRange(0x1F3FB, 0x1F3FF))),
+	)
+
+	joinedEmojiRun := core.Sequence(
+		core.RuneRun(core.UnicodeSymbol),
+		core.ZeroOrMore(
+			core.Sequence(
+				core.Literal("\u200d"),
+				core.RuneRun(core.UnicodeSymbol),
+			),
+		),
+	)
+
+	dashPrefixedRepeats := core.Sequence(
+		core.Literal("-"),
+		core.Repeat(core.Literal("ab"), 0, 3),
+		core.Optional(core.Literal("-")),
+	)
+
+	optionalAThenBRun := core.OneOrMore(
+		core.Sequence(
+			core.Optional(core.Literal("a")),
+			core.Literal("b"),
+		),
+	)
+
+	literalThenHandRule := core.Sequence(
+		core.Literal("a"),
+		handRun,
+	)
+
+	guardedWhitespace := core.Sequence(
+		core.Optional(core.NotFollowedBy(core.Literal(" "), core.Literal("\n"))),
+		core.RuneRun(core.RuneSet(" \n")),
+	)
+
 	return []tableSet{
 		// The rule sets of the reference cases json, slip and stream
 		// (internal/bench/rules.go), copied.
-		{name: "json", alphabet: "{}[]:, \"\\u0-1.eE+tfnaé\x01", tabled: 3, rules: []tableRule{
-			{"BEGIN_ARRAY", core.Literal("[")},
-			{"BEGIN_OBJECT", core.Literal("{")},
-			{"END_ARRAY", core.Literal("]")},
-			{"END_OBJECT", core.Literal("}")},
-			{"NAME_SEPARATOR", core.Literal(":")},
-			{"VALUE_SEPARATOR", core.Literal(",")},
-			{"TRUE", core.Literal("true")},
-			{"FALSE", core.Literal("false")},
-			{"NULL", core.Literal("null")},
-			{"STRING", base.QuotedWith('"', jsonUnescaped, jsonEscape)},
-			{"NUMBER", core.Sequence(
-				core.Optional(core.Literal("-")),
-				core.Choice(base.Integer(noLeadingZeros), base.Float(noLeadingZeros)),
-			)},
-			{"WHITESPACE", core.RuneRun(core.RuneSet(" \t\n\r"))},
-		}},
-		{name: "slip", bytes: true, alphabet: "\xC0\xDB\xDC\xDDa\x00\xFF", tabled: 1, rules: []tableRule{
-			{"END", octet.Set(0xC0)},
-			{"DATA", core.RuneRunMax(dataByte, 1000)},
-			{"ESC_END", octet.Literal([]byte{0xDB, 0xDC})},
-			{"ESC_ESC", octet.Literal([]byte{0xDB, 0xDD})},
-		}},
-		{name: "stream", alphabet: "a9= \nZ", tabled: 1, rules: []tableRule{
-			{"WORD", core.Repeat(core.Rune(core.RuneRange('a', 'z').Or(core.RuneRange('0', '9'))), 1, 1000)},
-			{"EQUALS", core.Literal("=")},
-			{"SPACE", core.Literal(" ")},
-			{"NEWLINE", core.Literal("\n")},
-		}},
-		{name: "short words", alphabet: "a9= \nZ", tabled: 2, rules: []tableRule{
-			{"WORD", core.Repeat(core.Rune(core.RuneRange('a', 'z').Or(core.RuneRange('0', '9'))), 1, 3)},
-			{"OTHER", core.RuneRun(core.RuneSet("= \nZ"))},
-		}},
+		{
+			name:     "json",
+			alphabet: "{}[]:, \"\\u0-1.eE+tfnaé\x01",
+			tabled:   3,
+			rules: []tableRule{
+				{"BEGIN_ARRAY", core.Literal("[")},
+				{"BEGIN_OBJECT", core.Literal("{")},
+				{"END_ARRAY", core.Literal("]")},
+				{"END_OBJECT", core.Literal("}")},
+				{"NAME_SEPARATOR", core.Literal(":")},
+				{"VALUE_SEPARATOR", core.Literal(",")},
+				{"TRUE", core.Literal("true")},
+				{"FALSE", core.Literal("false")},
+				{"NULL", core.Literal("null")},
+				{"STRING", base.QuotedWith('"', jsonUnescaped, jsonEscape)},
+				{"NUMBER", jsonNumber},
+				{"WHITESPACE", core.RuneRun(core.RuneSet(" \t\n\r"))},
+			},
+		},
+		{
+			name:     "slip",
+			bytes:    true,
+			alphabet: "\xC0\xDB\xDC\xDDa\x00\xFF",
+			tabled:   1,
+			rules: []tableRule{
+				{"END", octet.Set(0xC0)},
+				{"DATA", core.RuneRunMax(dataByte, 1000)},
+				{"ESC_END", octet.Literal([]byte{0xDB, 0xDC})},
+				{"ESC_ESC", octet.Literal([]byte{0xDB, 0xDD})},
+			},
+		},
+		{
+			name:     "stream",
+			alphabet: "a9= \nZ",
+			tabled:   1,
+			rules: []tableRule{
+				{"WORD", streamWord},
+				{"EQUALS", core.Literal("=")},
+				{"SPACE", core.Literal(" ")},
+				{"NEWLINE", core.Literal("\n")},
+			},
+		},
+		{
+			name:     "short words",
+			alphabet: "a9= \nZ",
+			tabled:   2,
+			rules: []tableRule{
+				{"WORD", core.Repeat(core.Rune(core.RuneRange('a', 'z').Or(core.RuneRange('0', '9'))), 1, 3)},
+				{"OTHER", core.RuneRun(core.RuneSet("= \nZ"))},
+			},
+		},
 
 		// The two shapes that a careless construction gets wrong.
-		one("same threads, different accepts",
-			core.Choice(core.Sequence(core.ZeroOrMore(core.Literal("a")), core.Literal("b")), core.Literal("a")), "abc", 1),
-		one("a literal beside AnyRune", core.Sequence(core.Literal("a"), core.Rune(core.AnyRune)), "abé", 1),
-		{name: "literals only", alphabet: "abcsSkKſK", tabled: 3, rules: []tableRule{
-			{"LIT", core.Sequence(core.Literal("ab"), core.Literal("c"))},
-			{"ANY", core.Choice(core.AnyLiteral("a", "abc", "b"), core.Literal("ca"))},
-			{"FOLD", core.Sequence(core.LiteralIgnoreCase("sk"), core.Optional(core.AnyLiteralIgnoreCase("s", "kk")))},
-		}},
+		one(
+			"same threads, different accepts",
+			core.Choice(
+				core.Sequence(
+					core.ZeroOrMore(core.Literal("a")),
+					core.Literal("b"),
+				),
+				core.Literal("a"),
+			),
+			"abc",
+			1,
+		),
+		one(
+			"a literal beside AnyRune",
+			core.Sequence(
+				core.Literal("a"),
+				core.Rune(core.AnyRune),
+			),
+			"abé",
+			1,
+		),
+		{
+			name:     "literals only",
+			alphabet: "abcsSkKſK",
+			tabled:   3,
+			rules: []tableRule{
+				{"LIT", literalChain},
+				{"ANY", literalAlternatives},
+				{"FOLD", foldedSuffix},
+			},
+		},
 
 		// Ties between registered rules, broken by registration order.
-		{name: "ties", alphabet: "if x", tabled: 4, rules: []tableRule{
-			{"KEYWORD", core.Choice(core.Literal("if"), core.Literal("fi"))},
-			{"WORD", core.RuneRun(core.RuneSet("ifx"))},
-			{"SPACE", core.RuneRun(core.RuneSet(" "))},
-			{"IF", core.Sequence(core.Literal("i"), core.Literal("f"))},
-		}},
+		{
+			name:     "ties",
+			alphabet: "if x",
+			tabled:   4,
+			rules: []tableRule{
+				{"KEYWORD", tiedKeyword},
+				{"WORD", core.RuneRun(core.RuneSet("ifx"))},
+				{"SPACE", core.RuneRun(core.RuneSet(" "))},
+				{"IF", tiedLiteralPair},
+			},
+		},
 
 		// Classes with runes above U+00FF, which the engine steps.
-		{name: "unicode", alphabet: "aéλ1 ж", tabled: 3, rules: []tableRule{
-			{"WORD", core.RuneRun(core.UnicodeLetter)},
-			{"MIXED", core.Sequence(core.Rune(core.RuneSet("aé")), core.RuneRun(core.RuneSet("éλ1")))},
-			{"SPACE", core.RuneRunMax(core.ASCIISpace, 2)},
-		}},
+		{
+			name:     "unicode",
+			alphabet: "aéλ1 ж",
+			tabled:   3,
+			rules: []tableRule{
+				{"WORD", core.RuneRun(core.UnicodeLetter)},
+				{"MIXED", unicodePrefixAndRun},
+				{"SPACE", core.RuneRunMax(core.ASCIISpace, 2)},
+			},
+		},
 
 		// CJK prose and emoji: runes above U+00FF, whose steps the cache of
 		// each table keeps. A literal of such runes leads to sets of threads
 		// that the table does not have, which continue on the engine.
-		{name: "cjk", alphabet: "日本語。，１2.5 \u3000％", tabled: 5, rules: []tableRule{
-			{"NIHON", core.Sequence(core.Literal("日本"), core.Optional(core.Literal("語")))},
-			{"WORD", core.RuneRun(core.UnicodeLetter)},
-			{"NUMBER", core.Sequence(core.RuneRun(core.UnicodeNumber), core.Optional(core.Sequence(core.Literal("."), core.RuneRun(core.UnicodeNumber))))},
-			{"PUNCT", core.RuneRun(core.UnicodePunct)},
-			{"SPACE", core.RuneRun(core.UnicodeSeparator.Or(core.ASCIISpace))},
-		}},
-		{name: "emoji", alphabet: "😀👍🏽\u200da é", tabled: 3, rules: []tableRule{
-			{"THUMB", core.Sequence(core.Literal("👍"), core.Optional(core.Rune(core.RuneRange(0x1F3FB, 0x1F3FF))))},
-			{"EMOJI", core.Sequence(core.RuneRun(core.UnicodeSymbol), core.ZeroOrMore(core.Sequence(core.Literal("\u200d"), core.RuneRun(core.UnicodeSymbol))))},
-			{"WORD", core.RuneRun(core.UnicodeLetter.Or(core.RuneSet(" ")))},
-		}},
+		{
+			name:     "cjk",
+			alphabet: "日本語。，１2.5 \u3000％",
+			tabled:   5,
+			rules: []tableRule{
+				{"NIHON", nihonWithOptionalSuffix},
+				{"WORD", core.RuneRun(core.UnicodeLetter)},
+				{"NUMBER", unicodeDecimal},
+				{"PUNCT", core.RuneRun(core.UnicodePunct)},
+				{"SPACE", core.RuneRun(core.UnicodeSeparator.Or(core.ASCIISpace))},
+			},
+		},
+		{
+			name:     "emoji",
+			alphabet: "😀👍🏽\u200da é",
+			tabled:   3,
+			rules: []tableRule{
+				{"THUMB", thumbWithOptionalModifier},
+				{"EMOJI", joinedEmojiRun},
+				{"WORD", core.RuneRun(core.UnicodeLetter.Or(core.RuneSet(" ")))},
+			},
+		},
 
 		// Counted repetition and options.
-		{name: "counts", alphabet: "ab-", tabled: 4, rules: []tableRule{
-			{"R2", core.Repeat(core.Rune(ab), 2, 5)},
-			{"R0", core.Sequence(core.Literal("-"), core.Repeat(core.Literal("ab"), 0, 3), core.Optional(core.Literal("-")))},
-			{"MAX", core.RuneRunMax(ab, 3)},
-			{"MANY", core.OneOrMore(core.Sequence(core.Optional(core.Literal("a")), core.Literal("b")))},
-		}},
+		{
+			name:     "counts",
+			alphabet: "ab-",
+			tabled:   4,
+			rules: []tableRule{
+				{"R2", core.Repeat(core.Rune(ab), 2, 5)},
+				{"R0", dashPrefixedRepeats},
+				{"MAX", core.RuneRunMax(ab, 3)},
+				{"MANY", optionalAThenBRun},
+			},
+		},
 
 		// A class that panics: the rule is retired for the token.
-		one("panicking class", core.Sequence(core.Rune(core.RuneSet("ab")), core.RuneRun(panicky)), "ab!", 1),
+		one(
+			"panicking class",
+			core.Sequence(
+				core.Rune(core.RuneSet("ab")),
+				core.RuneRun(panicky),
+			),
+			"ab!",
+			1,
+		),
 
 		// Rules that are not pure core rules keep the engine. AtLineStart
 		// hands its first symbol to its rule, which runs on its own table.
-		{name: "fallback", alphabet: "xaf \n", tabled: 1, rules: []tableRule{
-			{"HAND", core.Sequence(core.Literal("a"), handRun)},
-			{"LINE", core.AtLineStart(core.RuneRun(core.RuneSet("af")))},
-			{"LOOK", core.FollowedBy(core.RuneRun(core.RuneSet("f")), core.Literal(" "))},
-			{"KEYWORD", core.Keyword("af", core.RuneSet("x"))},
-			{"SPACE", core.Sequence(core.Optional(core.NotFollowedBy(core.Literal(" "), core.Literal("\n"))), core.RuneRun(core.RuneSet(" \n")))},
-		}},
+		{
+			name:     "fallback",
+			alphabet: "xaf \n",
+			tabled:   1,
+			rules: []tableRule{
+				{"HAND", literalThenHandRule},
+				{"LINE", core.AtLineStart(core.RuneRun(core.RuneSet("af")))},
+				{"LOOK", core.FollowedBy(core.RuneRun(core.RuneSet("f")), core.Literal(" "))},
+				{"KEYWORD", core.Keyword("af", core.RuneSet("x"))},
+				{"SPACE", guardedWhitespace},
+			},
+		},
 
 		// A pure core rule over the budget falls back to the engine.
-		{name: "over the budget", alphabet: "ab ", tabled: 1, rules: []tableRule{
-			{"OVER", overBudget()},
-			{"AB", core.RuneRun(ab)},
-		}},
+		{
+			name:     "over the budget",
+			alphabet: "ab ",
+			tabled:   1,
+			rules: []tableRule{
+				{"OVER", overBudget()},
+				{"AB", core.RuneRun(ab)},
+			},
+		},
 	}
 }
 
@@ -243,8 +436,19 @@ func traceSetResult(ts tableSet, engine bool, parts ...string) ([]string, error)
 				}
 				return lines, nil
 			}
-			lines = append(lines, fmt.Sprintf("%s %q offset %d byte %d rune %d span %v line %d column %d after %d end %v",
-				tok.Type(), tok.Text(), tok.Offset(), tok.ByteOffset(), tok.RuneOffset(), tok.Span(), tok.Line(), tok.Column(), la.After, la.ReadEnd))
+			lines = append(lines, fmt.Sprintf(
+				"%s %q offset %d byte %d rune %d span %v line %d column %d after %d end %v",
+				tok.Type(),
+				tok.Text(),
+				tok.Offset(),
+				tok.ByteOffset(),
+				tok.RuneOffset(),
+				tok.Span(),
+				tok.Line(),
+				tok.Column(),
+				la.After,
+				la.ReadEnd,
+			))
 			if len(lines) > 4*len(strings.Join(parts, ""))+8 {
 				return lines, fmt.Errorf("set %s: too many tokens", ts.name)
 			}
@@ -280,7 +484,15 @@ func compareSet(t testing.TB, ts tableSet, parts ...string) bool {
 	if strings.Join(want, "\n") == strings.Join(got, "\n") {
 		return true
 	}
-	assert.Failf(t, "unexpected test state", "set %s, input %q: the table and the engine differ\nengine:\n  %s\ntable:\n  %s", ts.name, parts, strings.Join(want, "\n  "), strings.Join(got, "\n  "))
+	assert.Failf(
+		t,
+		"unexpected test state",
+		"set %s, input %q: the table and the engine differ\nengine:\n  %s\ntable:\n  %s",
+		ts.name,
+		parts,
+		strings.Join(want, "\n  "),
+		strings.Join(got, "\n  "),
+	)
 	return false
 }
 
@@ -347,7 +559,10 @@ func TestTableMatchesEngine(t *testing.T) {
 		t.Skip("the build forces the engine")
 	}
 	long := map[string][]string{
-		"json":   {`{"a": [1, -0.5e+3, true, false, null, "x\"\u00e9\u12ab\\"], "b": {}}` + "\n", `[01, -, 1., "\u12", "é"]`},
+		"json": {
+			`{"a": [1, -0.5e+3, true, false, null, "x\"\u00e9\u12ab\\"], "b": {}}` + "\n",
+			`[01, -, 1., "\u12", "é"]`,
+		},
 		"slip":   {"\xC0abc\xDB\xDC\x00\xFF\xDB\xDD\xC0\xDBx\xC0" + strings.Repeat("z", 1500)},
 		"stream": {"key=value a b\n" + strings.Repeat("w", 1200) + "=x\n"},
 		"cjk":    {"\u3000日本語は、2026年に１２.５％増えた。日本で「語」を読む。" + strings.Repeat("語本日。", 300) + "\n"},
@@ -474,12 +689,26 @@ func TestTabledRuleReuse(t *testing.T) {
 	number := core.Sequence(
 		core.Optional(core.Rune(core.RuneSet("+-"))),
 		core.RuneRun(core.ASCIIDigit),
-		core.Optional(core.Sequence(core.Literal("."), core.RuneRun(core.ASCIIDigit))),
+		core.Optional(
+			core.Sequence(
+				core.Literal("."),
+				core.RuneRun(core.ASCIIDigit),
+			),
+		),
 	)
-	word := core.Choice(core.Literal("if"), core.Literal("ifelse"), core.RuneRun(core.ASCIILetter))
-	set := tableSet{name: "reuse", rules: []tableRule{
-		{"NUMBER", number}, {"WORD", word}, {"SPACE", core.RuneRun(core.ASCIISpace)},
-	}}
+	word := core.Choice(
+		core.Literal("if"),
+		core.Literal("ifelse"),
+		core.RuneRun(core.ASCIILetter),
+	)
+	set := tableSet{
+		name: "reuse",
+		rules: []tableRule{
+			{"NUMBER", number},
+			{"WORD", word},
+			{"SPACE", core.RuneRun(core.ASCIISpace)},
+		},
+	}
 	input := strings.Repeat("12 -3.5 +7e 4.25 1.x 9a ifelse if abc ", 20)
 	want := traceSet(t, set, true, input)
 
@@ -527,9 +756,17 @@ func TestTabledRuleReuse(t *testing.T) {
 
 	t.Run("retained ancestor", func(t *testing.T) {
 		words := core.Choice(
-			core.Literal("abcd"), core.Literal("abce"), core.Literal("abxy"),
-			core.Sequence(core.Literal("ab"), core.RuneRun(core.ASCIILetter)),
-			core.Sequence(core.RuneRun(core.ASCIILetter), core.Literal("q")),
+			core.Literal("abcd"),
+			core.Literal("abce"),
+			core.Literal("abxy"),
+			core.Sequence(
+				core.Literal("ab"),
+				core.RuneRun(core.ASCIILetter),
+			),
+			core.Sequence(
+				core.RuneRun(core.ASCIILetter),
+				core.Literal("q"),
+			),
 		)
 		for _, in := range []string{"abcdq", "abxyz", "abq", "qqq"} {
 			restore := core.SetEngineForced(true)
@@ -699,7 +936,14 @@ func TestTableCacheBounded(t *testing.T) {
 			s := bytescan.NewSymbol(c, bytescan.FlagNone)
 			for _, rule := range []bytescan.Rule{start, run} {
 				next, state := rule(s)
-				require.Falsef(t, next == nil || state != bytescan.StateAccept, "rune %U: %v, %v, want a Rule value and accept", c, next != nil, state)
+				require.Falsef(
+					t,
+					next == nil || state != bytescan.StateAccept,
+					"rune %U: %v, %v, want a Rule value and accept",
+					c,
+					next != nil,
+					state,
+				)
 				{
 					_, again := next(bytescan.NewSymbol(bytescan.RuneEOF, bytescan.FlagEOF))
 					require.Truef(t, again == bytescan.StateReject, "rune %U, then EOF: %v, want reject", c, again)
@@ -816,32 +1060,210 @@ func wideRules() []wideRule {
 	hex := core.Rune(core.ASCIIHexDigit)
 	letter := core.Rune(core.UnicodeLetter)
 	d2 := core.Repeat(digit, 2, 2)
-	goKeywords := []string{"break", "case", "chan", "const", "continue", "default", "defer", "else", "fallthrough", "for", "func", "go", "goto", "if", "import", "interface", "map", "package", "range", "return", "select", "struct", "switch", "type", "var"}
-	ident := core.Sequence(core.Rune(core.ASCIIIdentifierStart), core.ZeroOrMore(core.Rune(core.ASCIIWord)))
+	goKeywords := []string{
+		"break",
+		"case",
+		"chan",
+		"const",
+		"continue",
+		"default",
+		"defer",
+		"else",
+		"fallthrough",
+		"for",
+		"func",
+		"go",
+		"goto",
+		"if",
+		"import",
+		"interface",
+		"map",
+		"package",
+		"range",
+		"return",
+		"select",
+		"struct",
+		"switch",
+		"type",
+		"var",
+	}
+	ident := core.Sequence(
+		core.Rune(core.ASCIIIdentifierStart),
+		core.ZeroOrMore(core.Rune(core.ASCIIWord)),
+	)
+	goKeywordLiterals := wideLiterals(goKeywords, false)
+	goKeywordRule := core.Choice(goKeywordLiterals...)
+
+	identifierKeywordLiterals := wideLiterals(goKeywords, false)
+	identifierKeywords := core.Choice(identifierKeywordLiterals...)
+	goKeywordOrIdentifier := core.Choice(identifierKeywords, ident)
+
+	words50 := wideWords(rng, 50, 2, 10)
+	literals50 := wideLiterals(words50, false)
+	keywords50 := core.Choice(literals50...)
+
+	words100 := wideWords(rng, 100, 2, 10)
+	literals100 := wideLiterals(words100, false)
+	keywords100 := core.Choice(literals100...)
+
+	words25 := wideWords(rng, 25, 3, 8)
+	literals25 := wideLiterals(words25, true)
+	foldedKeywords25 := core.Choice(literals25...)
+
+	words1000 := wideWords(rng, 1000, 3, 9)
+	wordAlternatives := core.AnyLiteral(words1000...)
+	manyWords := core.Sequence(
+		wordAlternatives,
+		core.Optional(core.Literal("s")),
+	)
+
+	ipv4 := core.Sequence(
+		core.Repeat(digit, 1, 3),
+		core.Literal("."),
+		core.Repeat(digit, 1, 3),
+		core.Literal("."),
+		core.Repeat(digit, 1, 3),
+		core.Literal("."),
+		core.Repeat(digit, 1, 3),
+	)
+
+	ipv6 := core.Sequence(
+		core.Repeat(hex, 1, 4),
+		core.Repeat(
+			core.Sequence(
+				core.Literal(":"),
+				core.Repeat(hex, 0, 4),
+			),
+			2,
+			7,
+		),
+	)
+
+	fractionalSeconds := core.Optional(
+		core.Sequence(core.Literal("."), core.Repeat(digit, 1, 9)),
+	)
+	timezone := core.Choice(
+		core.Rune(core.RuneSet("Zz")),
+		core.Sequence(core.Rune(core.RuneSet("+-")), d2, core.Literal(":"), d2),
+	)
+	dateTime := core.Sequence(
+		core.Repeat(digit, 4, 4), core.Literal("-"), d2, core.Literal("-"), d2,
+		core.Rune(core.RuneSet("Tt ")),
+		d2, core.Literal(":"), d2, core.Literal(":"), d2,
+		fractionalSeconds,
+		timezone,
+	)
+
+	uuid := core.Sequence(
+		core.Repeat(hex, 8, 8),
+		core.Literal("-"),
+		core.Repeat(hex, 4, 4),
+		core.Literal("-"),
+		core.Repeat(hex, 4, 4),
+		core.Literal("-"),
+		core.Repeat(hex, 4, 4),
+		core.Literal("-"),
+		core.Repeat(hex, 12, 12),
+	)
+
+	email := core.Sequence(
+		core.RuneRun(core.ASCIIWord),
+		core.ZeroOrMore(
+			core.Sequence(
+				core.Literal("."),
+				core.RuneRun(core.ASCIIWord),
+			),
+		),
+		core.Literal("@"),
+		core.RuneRun(core.ASCIIWord),
+		core.OneOrMore(
+			core.Sequence(
+				core.Literal("."),
+				core.RuneRun(core.ASCIILetter),
+			),
+		),
+	)
+
+	unicodeIdentifier := core.Sequence(
+		letter,
+		core.ZeroOrMore(
+			core.Choice(
+				letter,
+				core.Rune(core.UnicodeNumber),
+				core.Literal("_"),
+			),
+		),
+	)
+
+	hexNumber := core.Sequence(
+		core.Literal("0"),
+		core.Rune(core.RuneSet("xX")),
+		core.RuneRun(core.ASCIIHexDigit.Or(core.RuneSet("_"))),
+	)
+	decimalDigits := core.RuneRun(core.ASCIIDigit.Or(core.RuneSet("_")))
+	decimalFraction := core.Optional(core.Sequence(core.Literal("."), core.ZeroOrMore(digit)))
+	decimalExponent := core.Optional(
+		core.Sequence(
+			core.Rune(core.RuneSet("eE")),
+			core.Optional(core.Rune(core.RuneSet("+-"))),
+			core.RuneRun(core.ASCIIDigit),
+		),
+	)
+	decimalNumber := core.Sequence(decimalDigits, decimalFraction, decimalExponent)
+	goNumber := core.Choice(hexNumber, decimalNumber)
+
+	quotedCharacters := core.RuneSet(`"\`).Not()
+	escapePrefix := core.Literal(`\`)
+	simpleEscape := core.Rune(core.RuneSet(`"\abfnrtv`))
+	unicodeEscape8 := core.Sequence(core.Literal("U"), core.Repeat(hex, 8, 8))
+	unicodeEscape4 := core.Sequence(core.Literal("u"), core.Repeat(hex, 4, 4))
+	hexEscape2 := core.Sequence(core.Literal("x"), core.Repeat(hex, 2, 2))
+	escapeAlternatives := core.Choice(simpleEscape, unicodeEscape8, unicodeEscape4, hexEscape2)
+	escape := core.Sequence(escapePrefix, escapeAlternatives)
+	quoted := base.QuotedWith('"', quotedCharacters, escape)
+
+	letterRun := core.RuneRunMax(core.ASCIILetter, 255)
+
+	repeatedLetterDigit := core.Repeat(
+		core.Sequence(
+			core.Rune(core.ASCIILetter),
+			core.Optional(core.Rune(core.ASCIIDigit)),
+		),
+		1,
+		64,
+	)
+
+	wordRun := core.Repeat(core.Rune(core.ASCIIWord), 1, 1000)
+
+	hexPairs := core.Repeat(
+		core.Sequence(
+			hex,
+			hex,
+			core.Optional(core.Literal(":")),
+		),
+		1,
+		32,
+	)
+
 	return []wideRule{
-		{"go keywords", core.Choice(wideLiterals(goKeywords, false)...), true},
-		{"go keywords or identifier", core.Choice(core.Choice(wideLiterals(goKeywords, false)...), ident), true},
-		{"50 keywords", core.Choice(wideLiterals(wideWords(rng, 50, 2, 10), false)...), true},
-		{"100 keywords", core.Choice(wideLiterals(wideWords(rng, 100, 2, 10), false)...), true},
-		{"25 folded keywords", core.Choice(wideLiterals(wideWords(rng, 25, 3, 8), true)...), true},
-		{"AnyLiteral of 1000 words", core.Sequence(core.AnyLiteral(wideWords(rng, 1000, 3, 9)...), core.Optional(core.Literal("s"))), false},
-		{"IPv4", core.Sequence(core.Repeat(digit, 1, 3), core.Literal("."), core.Repeat(digit, 1, 3), core.Literal("."), core.Repeat(digit, 1, 3), core.Literal("."), core.Repeat(digit, 1, 3)), true},
-		{"IPv6", core.Sequence(core.Repeat(hex, 1, 4), core.Repeat(core.Sequence(core.Literal(":"), core.Repeat(hex, 0, 4)), 2, 7)), true},
-		{"date and time", core.Sequence(core.Repeat(digit, 4, 4), core.Literal("-"), d2, core.Literal("-"), d2, core.Rune(core.RuneSet("Tt ")), d2, core.Literal(":"), d2, core.Literal(":"), d2,
-			core.Optional(core.Sequence(core.Literal("."), core.Repeat(digit, 1, 9))),
-			core.Choice(core.Rune(core.RuneSet("Zz")), core.Sequence(core.Rune(core.RuneSet("+-")), d2, core.Literal(":"), d2))), true},
-		{"UUID", core.Sequence(core.Repeat(hex, 8, 8), core.Literal("-"), core.Repeat(hex, 4, 4), core.Literal("-"), core.Repeat(hex, 4, 4), core.Literal("-"), core.Repeat(hex, 4, 4), core.Literal("-"), core.Repeat(hex, 12, 12)), true},
-		{"email", core.Sequence(core.RuneRun(core.ASCIIWord), core.ZeroOrMore(core.Sequence(core.Literal("."), core.RuneRun(core.ASCIIWord))), core.Literal("@"), core.RuneRun(core.ASCIIWord), core.OneOrMore(core.Sequence(core.Literal("."), core.RuneRun(core.ASCIILetter)))), true},
-		{"Unicode identifier", core.Sequence(letter, core.ZeroOrMore(core.Choice(letter, core.Rune(core.UnicodeNumber), core.Literal("_")))), true},
-		{"Go number", core.Choice(
-			core.Sequence(core.Literal("0"), core.Rune(core.RuneSet("xX")), core.RuneRun(core.ASCIIHexDigit.Or(core.RuneSet("_")))),
-			core.Sequence(core.RuneRun(core.ASCIIDigit.Or(core.RuneSet("_"))), core.Optional(core.Sequence(core.Literal("."), core.ZeroOrMore(digit))), core.Optional(core.Sequence(core.Rune(core.RuneSet("eE")), core.Optional(core.Rune(core.RuneSet("+-"))), core.RuneRun(core.ASCIIDigit)))),
-		), true},
-		{"quoted with escapes", base.QuotedWith('"', core.RuneSet(`"\`).Not(), core.Sequence(core.Literal(`\`), core.Choice(core.Rune(core.RuneSet(`"\abfnrtv`)), core.Sequence(core.Literal("U"), core.Repeat(hex, 8, 8)), core.Sequence(core.Literal("u"), core.Repeat(hex, 4, 4)), core.Sequence(core.Literal("x"), core.Repeat(hex, 2, 2))))), true},
-		{"RuneRunMax(c, 255)", core.RuneRunMax(core.ASCIILetter, 255), true},
-		{"Repeat of a Sequence, 1 to 64", core.Repeat(core.Sequence(core.Rune(core.ASCIILetter), core.Optional(core.Rune(core.ASCIIDigit))), 1, 64), true},
-		{"Repeat(c, 1, 1000)", core.Repeat(core.Rune(core.ASCIIWord), 1, 1000), true},
-		{"hex pairs", core.Repeat(core.Sequence(hex, hex, core.Optional(core.Literal(":"))), 1, 32), true},
+		{name: "go keywords", rule: goKeywordRule, fits: true},
+		{name: "go keywords or identifier", rule: goKeywordOrIdentifier, fits: true},
+		{name: "50 keywords", rule: keywords50, fits: true},
+		{name: "100 keywords", rule: keywords100, fits: true},
+		{name: "25 folded keywords", rule: foldedKeywords25, fits: true},
+		{name: "AnyLiteral of 1000 words", rule: manyWords, fits: false},
+		{name: "IPv4", rule: ipv4, fits: true},
+		{name: "IPv6", rule: ipv6, fits: true},
+		{name: "date and time", rule: dateTime, fits: true},
+		{name: "UUID", rule: uuid, fits: true},
+		{name: "email", rule: email, fits: true},
+		{name: "Unicode identifier", rule: unicodeIdentifier, fits: true},
+		{name: "Go number", rule: goNumber, fits: true},
+		{name: "quoted with escapes", rule: quoted, fits: true},
+		{name: "RuneRunMax(c, 255)", rule: letterRun, fits: true},
+		{name: "Repeat of a Sequence, 1 to 64", rule: repeatedLetterDigit, fits: true},
+		{name: "Repeat(c, 1, 1000)", rule: wordRun, fits: true},
+		{name: "hex pairs", rule: hexPairs, fits: true},
 	}
 }
 
@@ -868,7 +1290,11 @@ func TestTableBudgetWideRules(t *testing.T) {
 			}
 		}
 	}
-	all = append(all, measured{"oracle RuneRunMax(c, 4096)", core.RuneRunMax(core.RuneSet("a"), 4096), true})
+	all = append(all, measured{
+		name: "oracle RuneRunMax(c, 4096)",
+		rule: core.RuneRunMax(core.RuneSet("a"), 4096),
+		fits: true,
+	})
 	for _, w := range wideRules() {
 		all = append(all, measured{w.name, w.rule, w.fits})
 	}
@@ -943,9 +1369,23 @@ func TestTableFixedMemory(t *testing.T) {
 	runtime.KeepAlive(rules)
 
 	perBuild, perFar := (built-before)/n, (far-built)/n
-	t.Logf("per table: %d bytes built over ASCII input, %d more after one rune above U+00FF", perBuild, perFar)
-	assert.LessOrEqual(t, perBuild, int64(tableBuildBound), "the memory of a table built over ASCII input")
-	assert.LessOrEqual(t, perFar, int64(tableFirstFarBound), "the memory of a table after its first rune above U+00FF")
+	t.Logf(
+		"per table: %d bytes built over ASCII input, %d more after one rune above U+00FF",
+		perBuild,
+		perFar,
+	)
+	assert.LessOrEqual(
+		t,
+		perBuild,
+		int64(tableBuildBound),
+		"the memory of a table built over ASCII input",
+	)
+	assert.LessOrEqual(
+		t,
+		perFar,
+		int64(tableFirstFarBound),
+		"the memory of a table after its first rune above U+00FF",
+	)
 }
 
 // TestTableCacheStates steps many states of one table on the same runes

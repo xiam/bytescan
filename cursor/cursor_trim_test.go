@@ -358,7 +358,11 @@ func TestCheckpointResetWithSplitReads(t *testing.T) {
 				lr, err := tr.ReadLocatedRune()
 				require.NoError(t, err)
 				line, column := lineCol(in, offset)
-				require.Equal(t, [3]int{offset, line, column}, [3]int{lr.Pos().ByteOffset(), lr.Pos().Line(), lr.Pos().Column()}, "iter %d: rune at %d", iter, offset)
+				require.Equal(t,
+					[3]int{offset, line, column},
+					[3]int{lr.Pos().ByteOffset(), lr.Pos().Line(), lr.Pos().Column()},
+					"iter %d: rune at %d", iter, offset,
+				)
 				offset += lr.Size()
 			case op < 8 && len(marks) < 4:
 				marks = append(marks, mark{tr.Checkpoint(), offset})

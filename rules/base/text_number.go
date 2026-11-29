@@ -74,18 +74,20 @@ func TextNumber(sep, decimal rune, opts ...TextNumberOption) bytescan.Rule {
 	}
 
 	digit := core.Rune(form.digit)
-	grouped := core.NotFollowedBy(
-		core.Sequence(
-			core.Repeat(digit, 1, 3),
-			core.OneOrMore(core.Sequence(core.Rune(runeClass(sep)), core.Repeat(digit, 3, 3))),
-		),
-		digit,
+	leadingGroup := core.Repeat(digit, 1, 3)
+	followingGroup := core.Sequence(
+		core.Rune(runeClass(sep)),
+		core.Repeat(digit, 3, 3),
 	)
-	return core.Sequence(
-		core.Choice(grouped, core.RuneRun(form.digit)),
-		core.Optional(core.Sequence(core.Rune(runeClass(decimal)), core.RuneRun(form.digit))),
-		core.Optional(core.Literal("%")),
+	groupedDigits := core.Sequence(leadingGroup, core.OneOrMore(followingGroup))
+	grouped := core.NotFollowedBy(groupedDigits, digit)
+
+	integer := core.Choice(grouped, core.RuneRun(form.digit))
+	fraction := core.Optional(
+		core.Sequence(core.Rune(runeClass(decimal)), core.RuneRun(form.digit)),
 	)
+	percent := core.Optional(core.Literal("%"))
+	return core.Sequence(integer, fraction, percent)
 }
 
 // runeClass returns the class of the one rune r.

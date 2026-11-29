@@ -693,6 +693,7 @@ func (st *stepper) settle(ts []thread) []thread {
 			}
 		}
 
+		// Take this batch. resume may queue new lookaheads in st.pending.
 		pending := st.pending
 		st.pending = nil
 		var waiting []*lookahead

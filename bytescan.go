@@ -1051,7 +1051,8 @@ func (sc *Scanner) nextToken() (*Token, Lookahead, error) {
 				return abandon(fmt.Errorf("bytescan: commit cursor: %w", err))
 			}
 			la := Lookahead{ReadEnd: isEOF, After: sc.leanSkip - spanBytes}
-			sc.keepCarry(processor, read, textLen, carryFrom, sc.carryI-carryFrom, end.ByteOffset())
+			carriedUsed := sc.carryI - carryFrom
+			sc.keepCarry(processor, read, textLen, carryFrom, carriedUsed, end.ByteOffset())
 			return sc.commit(typ, runes, box, cursor.NewSpan(start, end), la, released)
 		}
 

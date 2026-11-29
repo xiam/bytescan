@@ -26,11 +26,15 @@ type rule struct {
 // it is pure.
 func ruleSetA() []rule {
 	digits := core.RuneRun(core.ASCIIDigit)
+	fraction := core.Optional(core.Sequence(core.Literal("."), digits))
+	number := core.Sequence(digits, fraction)
+	stringBody := core.ZeroOrMore(core.Rune(core.RuneSet("\"\n").Not()))
+	quotedString := core.Sequence(core.Literal(`"`), stringBody, core.Literal(`"`))
 	return []rule{
 		{"WORD", core.RuneRun(core.ASCIILetter)},
-		{"NUMBER", core.Sequence(digits, core.Optional(core.Sequence(core.Literal("."), digits)))},
+		{"NUMBER", number},
 		{"OP", core.AnyLiteral("==", "=", "+", "*", "/", ".")},
-		{"STRING", core.Sequence(core.Literal(`"`), core.ZeroOrMore(core.Rune(core.RuneSet("\"\n").Not())), core.Literal(`"`))},
+		{"STRING", quotedString},
 		{"COMMENT", base.BlockComment("/*", "*/")},
 		{"WS", core.RuneRun(core.RuneSet(" "))},
 		{"NL", core.Literal("\n")},
@@ -43,8 +47,13 @@ func ruleSetA() []rule {
 // to the end of the text.
 func ruleSetFar() []rule {
 	letters := core.RuneRun(core.ASCIILetter)
+	callSuffix := core.Sequence(
+		core.ZeroOrMore(core.Rune(core.RuneSet(" "))),
+		core.Literal("("),
+	)
+	call := core.FollowedBy(letters, callSuffix)
 	return []rule{
-		{"CALL", core.FollowedBy(letters, core.Sequence(core.ZeroOrMore(core.Rune(core.RuneSet(" "))), core.Literal("(")))},
+		{"CALL", call},
 		{"WORD", letters},
 		{"NUMBER", core.RuneRun(core.ASCIIDigit)},
 		{"RAW", base.RawMultiline("<<", ">>")},

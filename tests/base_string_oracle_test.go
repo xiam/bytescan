@@ -32,19 +32,54 @@ func TestBaseStringRulesMatchRegexpOracle(t *testing.T) {
 
 	rows := []codeOracleRow{
 		// Escaped runs with no opener.
-		{name: "EscapedRun double quote", expr: `(?s)(?:[^"\\]|\\.)+`, rule: base.EscapedRun(core.RuneSet(`"`), '\\'), alphabet: "\"\\a\n", maxLen: 5,
-			input: []string{`say \"hi\"" x`, `a\`, "é\\\n"}},
-		{name: "EscapedRun words", expr: `(?s)(?:[^\]\\ \t\n]|\\.)+`, rule: base.EscapedRun(core.RuneSet("]").Or(core.RuneSet(" \t\n")), '\\'), alphabet: "]\\a ", maxLen: 5,
-			input: []string{`a\ b c`, `a\]b]`}},
-		{name: "EscapedRun escape in stop", expr: `(?s)(?:[^"\\]|\\.)+`, rule: base.EscapedRun(core.RuneSet(`"\`), '\\'), alphabet: "\"\\a", maxLen: 5},
+		{
+			name:     "EscapedRun double quote",
+			expr:     `(?s)(?:[^"\\]|\\.)+`,
+			rule:     base.EscapedRun(core.RuneSet(`"`), '\\'),
+			alphabet: "\"\\a\n",
+			maxLen:   5,
+			input:    []string{`say \"hi\"" x`, `a\`, "é\\\n"},
+		},
+		{
+			name:     "EscapedRun words",
+			expr:     `(?s)(?:[^\]\\ \t\n]|\\.)+`,
+			rule:     base.EscapedRun(core.RuneSet("]").Or(core.RuneSet(" \t\n")), '\\'),
+			alphabet: "]\\a ",
+			maxLen:   5,
+			input:    []string{`a\ b c`, `a\]b]`},
+		},
+		{
+			name:     "EscapedRun escape in stop",
+			expr:     `(?s)(?:[^"\\]|\\.)+`,
+			rule:     base.EscapedRun(core.RuneSet(`"\`), '\\'),
+			alphabet: "\"\\a",
+			maxLen:   5,
+		},
 
 		// Quoted strings with a checked escape grammar.
-		{name: "QuotedWith JSON", expr: `"(?:[^"\\\x00-\x1F]|\\["\\/bfnrt]|\\u[0-9A-Fa-f]{4})*"`, rule: base.QuotedWith('"', jsonPlain, jsonEscape),
-			alphabet: "\"\\nu1\x01", maxLen: 5,
-			input: []string{`"a\u00e9\"b" x`, `"\u00E"`, `"\x"`, `"\/"`, "\"\t\"", `"é"`, `"\u12345"`}},
-		{name: "QuotedWith doubled quote", expr: `(?s)'(?:[^']|'')*'`, rule: base.QuotedWith('\'', core.AnyRune, core.Literal("''")), alphabet: "'a\n", maxLen: 7,
-			input: []string{"'it''s' x", "'a' 'b'"}},
-		{name: "QuotedWith plain contains quote", expr: `'(?:[^'\n]|\\')*'`, rule: base.QuotedWith('\'', core.RuneSet("\n").Not(), core.Literal(`\'`)), alphabet: "'\\a\n", maxLen: 6},
+		{
+			name:     "QuotedWith JSON",
+			expr:     `"(?:[^"\\\x00-\x1F]|\\["\\/bfnrt]|\\u[0-9A-Fa-f]{4})*"`,
+			rule:     base.QuotedWith('"', jsonPlain, jsonEscape),
+			alphabet: "\"\\nu1\x01",
+			maxLen:   5,
+			input:    []string{`"a\u00e9\"b" x`, `"\u00E"`, `"\x"`, `"\/"`, "\"\t\"", `"é"`, `"\u12345"`},
+		},
+		{
+			name:     "QuotedWith doubled quote",
+			expr:     `(?s)'(?:[^']|'')*'`,
+			rule:     base.QuotedWith('\'', core.AnyRune, core.Literal("''")),
+			alphabet: "'a\n",
+			maxLen:   7,
+			input:    []string{"'it''s' x", "'a' 'b'"},
+		},
+		{
+			name:     "QuotedWith plain contains quote",
+			expr:     `'(?:[^'\n]|\\')*'`,
+			rule:     base.QuotedWith('\'', core.RuneSet("\n").Not(), core.Literal(`\'`)),
+			alphabet: "'\\a\n",
+			maxLen:   6,
+		},
 	}
 
 	checkCodeOracleRows(t, rows)
@@ -75,12 +110,24 @@ type stringOpenerRow struct {
 // match of stringOpenerRow on every input of each row.
 func TestBaseEscapedRunOpenerOracle(t *testing.T) {
 	rows := []stringOpenerRow{
-		{name: "template", expr: "(?s)(?:(?:[^`\\\\$]|\\\\.)|\\$+(?:[^`\\\\${]|\\\\.))*\\$*", firsts: "$",
-			rule: base.EscapedRun(core.RuneSet("`"), '\\', "${"), alphabet: "`\\${a", maxLen: 6,
-			input: []string{"cost: $5 \\${x}`", "a$$${b", "$\\"}},
-		{name: "interpolated string", expr: `(?s)(?:(?:[^"\\#$]|\\.)|[#$]+(?:[^"\\#${]|\\.))*[#$]*`, firsts: "#$",
-			rule: base.EscapedRun(core.RuneSet(`"`), '\\', "#{", "${"), alphabet: "\"\\#${", maxLen: 5,
-			input: []string{`a#b${c`, `#$#{`, `\#{a"`}},
+		{
+			name:     "template",
+			expr:     "(?s)(?:(?:[^`\\\\$]|\\\\.)|\\$+(?:[^`\\\\${]|\\\\.))*\\$*",
+			firsts:   "$",
+			rule:     base.EscapedRun(core.RuneSet("`"), '\\', "${"),
+			alphabet: "`\\${a",
+			maxLen:   6,
+			input:    []string{"cost: $5 \\${x}`", "a$$${b", "$\\"},
+		},
+		{
+			name:     "interpolated string",
+			expr:     `(?s)(?:(?:[^"\\#$]|\\.)|[#$]+(?:[^"\\#${]|\\.))*[#$]*`,
+			firsts:   "#$",
+			rule:     base.EscapedRun(core.RuneSet(`"`), '\\', "#{", "${"),
+			alphabet: "\"\\#${",
+			maxLen:   5,
+			input:    []string{`a#b${c`, `#$#{`, `\#{a"`},
+		},
 	}
 
 	const lexTypeCode = bytescan.TokenType("CODE")

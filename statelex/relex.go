@@ -203,9 +203,12 @@ func trim(restart, d int, olds []*tokNode, oldStarts []int, oldBytes []byte, new
 	}
 	same := func(i, j int, moved int) bool {
 		o, w := olds[i], news[j]
-		os, ws := oldStarts[i]-restart, newStarts[j]-restart
-		return o.typ == w.typ && o.length == w.length && oldStarts[i]+moved == newStarts[j] &&
-			bytes.Equal(oldBytes[os:os+o.length], newBytes[ws:ws+w.length])
+		oldOffset := oldStarts[i] - restart
+		newOffset := newStarts[j] - restart
+		return o.typ == w.typ &&
+			o.length == w.length &&
+			oldStarts[i]+moved == newStarts[j] &&
+			bytes.Equal(oldBytes[oldOffset:oldOffset+o.length], newBytes[newOffset:newOffset+w.length])
 	}
 
 	lo := 0

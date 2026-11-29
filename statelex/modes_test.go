@@ -128,7 +128,11 @@ func requireSameStates(t *testing.T, lx *Lexer, want []stTok, end modes.Stack, l
 	got := heldStates(lx)
 	require.Equal(t, tokens(want), tokens(got), label)
 	for i := range want {
-		require.True(t, want[i].state.Equal(got[i].state), "state of token %d: want %s, got %s; %s", i, stackString(want[i].state), stackString(got[i].state), label)
+		require.True(t, want[i].state.Equal(got[i].state), "state of token %d: want %s, got %s; %s",
+			i,
+			stackString(want[i].state), stackString(got[i].state),
+			label,
+		)
 	}
 	require.True(t, end.Equal(lx.endSt), "state at the end: want %s, got %s; %s", stackString(end), stackString(lx.endSt), label)
 }

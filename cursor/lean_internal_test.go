@@ -314,7 +314,11 @@ func leanTwin(t *testing.T, a, b *Reader, batch int, seed int64, advance bool) {
 				}
 			}
 			if dst[k].Rune != lr.Rune() || dst[k].Size != lr.Size() {
-				require.FailNowf(t, "unexpected test state", "rune %d: lean %q/%d, public %q/%d", runes, dst[k].Rune, dst[k].Size, lr.Rune(), lr.Size())
+				require.FailNowf(t, "unexpected test state", "rune %d: lean %q/%d, public %q/%d",
+					runes,
+					dst[k].Rune, dst[k].Size,
+					lr.Rune(), lr.Size(),
+				)
 			}
 			skip += dst[k].Size
 			sizes = append(sizes, dst[k].Size)

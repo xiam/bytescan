@@ -104,7 +104,8 @@ func URL() bytescan.Rule {
 	)
 	host := core.Choice(ipLiteral, core.OneOrMore(urlPart(urlRegNameClass)))
 	port := core.Sequence(core.Literal(":"), core.ZeroOrMore(core.Rune(core.ASCIIDigit)))
-	path := core.ZeroOrMore(core.Sequence(core.Literal("/"), core.ZeroOrMore(urlPart(urlPathClass))))
+	pathSegment := core.Sequence(core.Literal("/"), core.ZeroOrMore(urlPart(urlPathClass)))
+	path := core.ZeroOrMore(pathSegment)
 	query := core.Sequence(core.Literal("?"), core.ZeroOrMore(urlPart(urlQueryClass)))
 	fragment := core.Sequence(core.Literal("#"), core.ZeroOrMore(urlPart(urlQueryClass)))
 	return core.Sequence(
@@ -140,7 +141,10 @@ func asciiIgnoreCase(s string) bytescan.Rule {
 		if r > 0x7F {
 			panic("special: asciiIgnoreCase: text is not ASCII")
 		}
-		runes = append(runes, core.Rune(core.RuneSet(strings.ToLower(string(r))+strings.ToUpper(string(r)))))
+		letter := string(r)
+		caseForms := strings.ToLower(letter) + strings.ToUpper(letter)
+		caseClass := core.RuneSet(caseForms)
+		runes = append(runes, core.Rune(caseClass))
 	}
 	return core.Sequence(runes...)
 }

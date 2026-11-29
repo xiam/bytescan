@@ -118,7 +118,10 @@ func TestBrokenBytesBeforeTheEdit(t *testing.T) {
 // TestSetTextWidensToCharacters checks that SetText widens the middle to
 // character boundaries of the held text: ñ and ó share their first byte.
 func TestSetTextWidensToCharacters(t *testing.T) {
-	letters := []rule{{"WORD", core.RuneRun(core.UnicodeTables(unicode.Letter))}, {"WS", core.RuneRun(core.RuneSet(" "))}}
+	letters := []rule{
+		{"WORD", core.RuneRun(core.UnicodeTables(unicode.Letter))},
+		{"WS", core.RuneRun(core.RuneSet(" "))},
+	}
 	lx := newLexer(t, letters, "añb c")
 	ch, err := lx.SetText([]byte("aób c"))
 	require.NoError(t, err)

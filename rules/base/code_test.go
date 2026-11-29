@@ -342,19 +342,58 @@ func TestCodeLongTokens(t *testing.T) {
 		rule  bytescan.Rule
 		input string
 	}{
-		"Whitespace":                {base.Whitespace(), strings.Repeat(" \t", n/2)},
-		"UnicodeIdentifier":         {base.UnicodeIdentifier(), "x" + strings.Repeat("é1", n/2)},
-		"Integer separator":         {base.Integer(base.DigitSeparator('_')), "1" + strings.Repeat("_1", n/2)},
-		"Float":                     {base.Float(), strings.Repeat("1", n) + ".5e" + strings.Repeat("1", n)},
-		"Integer suffix":            {base.Integer(base.Suffixes("u")), strings.Repeat("1", n) + "u"},
-		"Float optional parts":      {base.Float(base.OptionalIntegerPart(), base.OptionalFractionPart()), "." + strings.Repeat("1", n) + "e" + strings.Repeat("1", n)},
-		"HexFloat":                  {base.HexFloat(), "0x" + strings.Repeat("f", n) + ".8p" + strings.Repeat("1", n)},
-		"Quoted":                    {base.Quoted('"', '\\'), `"` + strings.Repeat(`a\"`, n/3) + `"`},
-		"QuotedMultiline":           {base.QuotedMultiline('\'', '\''), "'" + strings.Repeat("a\n''", n/4) + "'"},
-		"Raw":                       {base.Raw("<<", ">>"), "<<" + strings.Repeat("a>", n/2) + "b>>"},
-		"RawMultiline triple quote": {base.RawMultiline(`"""`, `"""`), `"""` + strings.Repeat("\"\"a\n", n/4) + `"""`},
-		"LineComment":               {base.LineComment("//"), "//" + body},
-		"BlockComment":              {base.BlockComment("/*", "**/"), "/*" + body + "**/"},
+		"Whitespace": {
+			rule:  base.Whitespace(),
+			input: strings.Repeat(" \t", n/2),
+		},
+		"UnicodeIdentifier": {
+			rule:  base.UnicodeIdentifier(),
+			input: "x" + strings.Repeat("é1", n/2),
+		},
+		"Integer separator": {
+			rule:  base.Integer(base.DigitSeparator('_')),
+			input: "1" + strings.Repeat("_1", n/2),
+		},
+		"Float": {
+			rule:  base.Float(),
+			input: strings.Repeat("1", n) + ".5e" + strings.Repeat("1", n),
+		},
+		"Integer suffix": {
+			rule:  base.Integer(base.Suffixes("u")),
+			input: strings.Repeat("1", n) + "u",
+		},
+		"Float optional parts": {
+			rule:  base.Float(base.OptionalIntegerPart(), base.OptionalFractionPart()),
+			input: "." + strings.Repeat("1", n) + "e" + strings.Repeat("1", n),
+		},
+		"HexFloat": {
+			rule:  base.HexFloat(),
+			input: "0x" + strings.Repeat("f", n) + ".8p" + strings.Repeat("1", n),
+		},
+		"Quoted": {
+			rule:  base.Quoted('"', '\\'),
+			input: `"` + strings.Repeat(`a\"`, n/3) + `"`,
+		},
+		"QuotedMultiline": {
+			rule:  base.QuotedMultiline('\'', '\''),
+			input: "'" + strings.Repeat("a\n''", n/4) + "'",
+		},
+		"Raw": {
+			rule:  base.Raw("<<", ">>"),
+			input: "<<" + strings.Repeat("a>", n/2) + "b>>",
+		},
+		"RawMultiline triple quote": {
+			rule:  base.RawMultiline(`"""`, `"""`),
+			input: `"""` + strings.Repeat("\"\"a\n", n/4) + `"""`,
+		},
+		"LineComment": {
+			rule:  base.LineComment("//"),
+			input: "//" + body,
+		},
+		"BlockComment": {
+			rule:  base.BlockComment("/*", "**/"),
+			input: "/*" + body + "**/",
+		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

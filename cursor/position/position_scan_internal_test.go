@@ -55,7 +55,11 @@ func TestScanMatchesOneRuneAtATime(t *testing.T) {
 			gl, gc, gotOff := got.Scan(in[:n])
 			wl, wc, wo := scanOneRuneAtATime(want, in[:n])
 			if gl != wl || gc != wc || gotOff != wo {
-				require.FailNowf(t, "unexpected test state", "Scan(%q) returned %d:%d@%d, want %d:%d@%d", in[:n], gl, gc, gotOff, wl, wc, wo)
+				require.FailNowf(t, "unexpected test state", "Scan(%q) returned %d:%d@%d, want %d:%d@%d",
+					in[:n],
+					gl, gc, gotOff,
+					wl, wc, wo,
+				)
 			}
 			if got.line() != want.line() || got.column() != want.column() || got.offset != want.offset ||
 				!slices.Equal(got.runesPerLine, want.runesPerLine) || !slices.Equal(got.bytesPerLine, want.bytesPerLine) {
@@ -133,9 +137,17 @@ func TestScanAfterScanRunesMatchesOneRuneAtATime(t *testing.T) {
 			if gp {
 				break
 			}
-			require.Falsef(t, gl != wl || gc != wc || gotOff != wo, "Scan(%q) returned %d:%d@%d, want %d:%d@%d", in, gl, gc, gotOff, wl, wc, wo)
-			require.Falsef(t, got.line() != want.line() || got.column() != want.column() || got.offset != want.offset ||
-				!slices.Equal(got.runesPerLine, want.runesPerLine) || !slices.Equal(got.bytesPerLine, want.bytesPerLine), "after Scan(%q): %+v, want %+v", in, got, want)
+			require.Equalf(t, [3]int{wl, wc, wo}, [3]int{gl, gc, gotOff}, "coordinates returned by Scan(%q)", in)
+
+			require.Equalf(t, want.line(), got.line(), "line after Scan(%q)", in)
+			require.Equalf(t, want.column(), got.column(), "column after Scan(%q)", in)
+			require.Equalf(t, want.offset, got.offset, "offset after Scan(%q)", in)
+			if !slices.Equal(got.runesPerLine, want.runesPerLine) {
+				require.FailNowf(t, "runes per line", "after Scan(%q): got %v, want %v", in, got.runesPerLine, want.runesPerLine)
+			}
+			if !slices.Equal(got.bytesPerLine, want.bytesPerLine) {
+				require.FailNowf(t, "bytes per line", "after Scan(%q): got %v, want %v", in, got.bytesPerLine, want.bytesPerLine)
+			}
 		}
 	}
 }

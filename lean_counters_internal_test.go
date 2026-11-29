@@ -48,17 +48,27 @@ func TestLeanReadPathCounters(t *testing.T) {
 				ca, _ := counters.OfCursor(a)
 				cb, _ := counters.OfCursor(b)
 				assert.Falsef(t, capacity > 8 && ca.Locks >= cb.Locks, "Locks: lean %d, public %d; want fewer on the lean path", ca.Locks, cb.Locks)
-				assert.Falsef(t, ca.Compactions > cb.Compactions || ca.CompactBytes > cb.CompactBytes || ca.FloorScans > cb.FloorScans, "Compactions, CompactBytes, FloorScans: lean %d, %d, %d, public %d, %d, %d; want at most as many on the lean path", ca.Compactions, ca.CompactBytes, ca.FloorScans, cb.Compactions, cb.CompactBytes, cb.FloorScans)
-				ca.Locks, cb.Locks = 0, 0
-				ca.Compactions, cb.Compactions = 0, 0
-				ca.CompactBytes, cb.CompactBytes = 0, 0
-				ca.FloorScans, cb.FloorScans = 0, 0
+				assert.LessOrEqual(t, ca.Compactions, cb.Compactions, "compactions: lean vs public")
+				assert.LessOrEqual(t, ca.CompactBytes, cb.CompactBytes, "bytes compacted: lean vs public")
+				assert.LessOrEqual(t, ca.FloorScans, cb.FloorScans, "floor scans: lean vs public")
+
+				// Compare the remaining counters after clearing the four special cases.
+				ca.Locks = 0
+				cb.Locks = 0
+				ca.Compactions = 0
+				cb.Compactions = 0
+				ca.CompactBytes = 0
+				cb.CompactBytes = 0
+				ca.FloorScans = 0
+				cb.FloorScans = 0
 				assert.Truef(t, ca == cb, "cursor counters:\nlean   %+v\npublic %+v", ca, cb)
 				sa, _ := counters.OfScanner(lean)
 				sb, _ := counters.OfScanner(public)
 				assert.Falsef(t, sa.StepBacks != 0 || sa.StepBackBytes != 0, "StepBacks, StepBackBytes: lean %d, %d; want 0, 0", sa.StepBacks, sa.StepBackBytes)
-				sa.StepBacks, sb.StepBacks = 0, 0
-				sa.StepBackBytes, sb.StepBackBytes = 0, 0
+				sa.StepBacks = 0
+				sb.StepBacks = 0
+				sa.StepBackBytes = 0
+				sb.StepBackBytes = 0
 				assert.Truef(t, sa == sb, "scanner counters:\nlean   %+v\npublic %+v", sa, sb)
 			})
 		}
