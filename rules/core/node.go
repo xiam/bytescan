@@ -1,6 +1,8 @@
 package core
 
 import (
+	"sync/atomic"
+
 	"github.com/xiam/bytescan"
 )
 
@@ -21,6 +23,17 @@ type node struct {
 
 	// min and max are the bounds of nodeRepeat; a negative max is no maximum.
 	min, max int
+
+	// part is the part of the node in the fingerprint of a rule set, once
+	// partOf has computed it (fingerprint.go). The graph does not change
+	// after it is built, so neither does the part: every rule set and every
+	// scanner that holds the node reuses it, and it is freed with the node.
+	part atomic.Pointer[nodePart]
+
+	// utf8Part is the part of the node in the UTF-8 fingerprint of a rule set,
+	// where classes enter by their full Unicode scalar runeSet rather than
+	// U+0000..U+00FF answers.
+	utf8Part atomic.Pointer[nodePart]
 }
 
 // nodeKind says what a node matches.

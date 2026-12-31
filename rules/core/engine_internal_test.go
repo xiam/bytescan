@@ -360,6 +360,98 @@ func TestEngineMatchesReference(t *testing.T) {
 	}
 }
 
+// The single-rule engine rows cover nullable repetition and ambiguous choices
+// in isolation. These rows compose them and check competition at token boundaries.
+func TestScannerMatchesReference(t *testing.T) {
+	const alphabet, maxRunes = "ébx", 6
+	inputs := append([]string{""}, stringsOver(alphabet, maxRunes)...)
+	t.Logf("checking %d inputs over %q from 0 to %d runes per rule pair and order", len(inputs), alphabet, maxRunes)
+
+	rows := []struct {
+		name       string
+		composed   bytescan.Rule
+		competitor bytescan.Rule
+	}{
+		{
+			name: "optional choice in bounded repeat with overlapping suffixes",
+			// On "éb", the short choice must leave a b for the suffix.
+			composed: Sequence(
+				Repeat(Optional(Choice(lit("é"), lit("éb"))), 2, 3),
+				Choice(lit("b"), lit("bé")),
+			),
+			competitor: Choice(lit("éb"), lit("béb")),
+		},
+		{
+			name: "optional exact repeat with optional suffix",
+			// On "b" only the zero-width endpoint is available.
+			composed:   Sequence(Optional(Repeat(Choice(lit("é"), lit("éé")), 2, 2)), Optional(lit("é"))),
+			competitor: Choice(lit("éé"), lit("ééb")),
+		},
+	}
+
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			composed := scannerReferenceRule{"composed", row.composed, nodeOf("composed", 0, row.composed)}
+			competitor := scannerReferenceRule{"competitor", row.competitor, nodeOf("competitor", 0, row.competitor)}
+			for _, rules := range [][]scannerReferenceRule{{composed, competitor}, {competitor, composed}} {
+				t.Run(string(rules[0].typ)+" first", func(t *testing.T) {
+					// The first failure gives a shortest reproducer for this order
+					// because inputs are enumerated in increasing rune length.
+					for _, input := range inputs {
+						checkScannerReference(t, input, rules)
+					}
+				})
+			}
+		})
+	}
+}
+
+type scannerReferenceRule struct {
+	typ  bytescan.TokenType
+	rule bytescan.Rule
+	node *node
+}
+
+func checkScannerReference(t *testing.T, input string, rules []scannerReferenceRule) {
+	t.Helper()
+	scanner := bytescan.New(strings.NewReader(input))
+	for _, r := range rules {
+		scanner.MustAddRule(r.typ, r.rule)
+	}
+	syms := symbolsOf(input)
+	byteOffsets := make([]int, 0, len(syms))
+	for offset := range input {
+		byteOffsets = append(byteOffsets, offset)
+	}
+	byteOffsets = append(byteOffsets, len(input))
+
+	for start := 0; start < len(syms)-1; {
+		end, typ := start, bytescan.TokenTypeUnknown
+		for _, r := range rules {
+			for candidate := range refEnds(r.node, syms, start) {
+				if candidate > end {
+					end, typ = candidate, r.typ
+				}
+			}
+		}
+		if end == start {
+			end++ // Unmatched input consumes one rune.
+		}
+		lo, hi := byteOffsets[start], byteOffsets[end]
+		token, err := scanner.Next()
+		require.NoErrorf(t, err, "input %q at byte %d", input, lo)
+		require.NotNilf(t, token, "input %q at byte %d", input, lo)
+		require.Equalf(t, typ, token.Type(), "input %q at byte %d", input, lo)
+		require.Equalf(t, input[lo:hi], token.Text(), "input %q at byte %d", input, lo)
+		require.Equalf(t, lo, token.ByteOffset(), "input %q at byte %d", input, lo)
+		require.Equalf(t, hi, token.Span().End().ByteOffset(), "input %q at byte %d", input, lo)
+		start = end
+	}
+	token, err := scanner.Next()
+	require.Nilf(t, token, "input %q at end of input", input)
+	require.Equalf(t, io.EOF, err, "input %q at end of input", input)
+}
+
 // TestEngineEndsMatchReference: the snapshot after each symbol has the
 // longest end that refEnds gives for that prefix, as far as the ends are
 // decided: an end the engine reports is never above the reference, and once

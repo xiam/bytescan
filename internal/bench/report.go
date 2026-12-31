@@ -92,7 +92,7 @@ type caseReport struct {
 func decide(lanes map[Lane]map[string]stat, refs map[tool]map[string]stat, rerun bool) (status caseStatus, ok bool) {
 	above := false
 	for _, l := range allLanes {
-		if aboveLimit(lanes[l][unitTime]) {
+		if s, ok := lanes[l]; ok && aboveLimit(s[unitTime]) {
 			above = true
 		}
 	}
@@ -226,6 +226,27 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 
 func (c *caseReport) write(p *printer) {
 	inconclusive := c.status == inconclusive
+	if c.c.leanRun != nil {
+		p.f("\n## Case %s\n\n", c.c.name)
+		p.f("Rule set %s; input %s, %s bytes (control-only lean case). Status: **%s**.\n\n",
+			c.c.ruleSet, c.c.source, group(uint64(c.bytes)), c.status)
+		p.f("| Lane | Median time/op | Spread (95%% CI of the median, at least 5 %%) | Rate from the median | allocs/op | B/op |\n")
+		p.f("| --- | --- | --- | --- | --- | --- |\n")
+		s := c.lanes[Control]
+		rate := "inconclusive"
+		if !inconclusive {
+			rate = fmt.Sprintf("**%.2f MB/s**", rateOf(c.bytes, s[unitTime]))
+		}
+		p.f("| %s | %s | %s | %s | %s | %s |\n", Control, formatTime(s[unitTime].Median), formatSpread(s[unitTime]), rate,
+			group(uint64(s[unitAllocs].Median+0.5)), group(uint64(s[unitBytes].Median+0.5)))
+		ctl := s[unitTime]
+		if inconclusive {
+			p.f("\nHeadline: inconclusive, control lane %s.\n\n", formatSpread(ctl))
+		} else {
+			p.f("\nHeadline: %.2f MB/s, %s, control lane.\n\n", rateOf(c.bytes, ctl), formatSpread(ctl))
+		}
+		return
+	}
 	tokens := c.wrapped.Counts.Tokens
 	p.f("\n## Case %s\n\n", c.c.name)
 	p.f("Rule set %s; input %s, %s bytes, %s tokens\n", c.c.ruleSet, c.c.source, group(uint64(c.bytes)), group(tokens))
@@ -290,7 +311,14 @@ func (c *caseReport) write(p *printer) {
 	p.f("| Locks | %s | %s locks per symbol |\n", group(cu.Locks), ratio(cu.Locks, sc.Symbols))
 	p.f("| FloorScans | %s | — |\n", group(cu.FloorScans))
 	p.f("| Map lookups by token type | (derived) | %s |\n", group(mapLookups))
-	p.f("| Reset walks | (derived) | %s, each over %d rules |\n", group(resetWalks(sc)), c.rules)
+	if c.c.drive != nil {
+		// The counters are the sum over the scanners of the case, so the
+		// derived count is one walk more for each scanner after the first
+		// that ran, and a walk covers the rules of one scanner only.
+		p.f("| Reset walks | (derived) | about %s, each over the rules of one scanner, %d rules in all |\n", group(resetWalks(sc)), c.rules)
+	} else {
+		p.f("| Reset walks | (derived) | %s, each over %d rules |\n", group(resetWalks(sc)), c.rules)
+	}
 	c.writeReferences(p)
 }
 

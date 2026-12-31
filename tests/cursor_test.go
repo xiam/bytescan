@@ -241,6 +241,46 @@ func TestScannerMaxTokenBytes(t *testing.T) {
 		assert.Nil(t, lex)
 		assert.ErrorIs(t, err, cursor.ErrRetentionExceeded)
 	})
+
+	t.Run("UTF-8 counts source bytes", func(t *testing.T) {
+		newScanner := func(n int) *bytescan.Scanner {
+			lx := bytescan.NewWithOptions(strings.NewReader("éé"), bytescan.WithMaxTokenBytes(n))
+			lx.MustAddRule(lexTypeWord, core.RuneRun(core.RuneSet("é")))
+			return lx
+		}
+
+		found := lexAll(t, newScanner(4))
+		require.Len(t, found, 1)
+		assert.Equal(t, "éé", found[0].Text())
+		assert.Equal(t, 4, found[0].Span().Bytes())
+
+		tok, err := newScanner(3).Next()
+		assert.Nil(t, tok)
+		assert.ErrorIs(t, err, bytescan.ErrTokenTooLarge)
+		assert.ErrorIs(t, err, cursor.ErrRetentionExceeded)
+	})
+
+	t.Run("cursor budget fails first with full context", func(t *testing.T) {
+		lx := bytescan.NewWithOptions(strings.NewReader("aaaé"), bytescan.WithMaxTokenBytes(1))
+		lx.MustAddRule("ASCII", core.Literal("a"))
+		lx.MustAddRule("ACCENT", core.Literal("é"))
+
+		// The three committed tokens leave one byte for the next rune in
+		// the cursor's retention budget. The scanner never sees that rune.
+		for i := 0; i < 3; i++ {
+			tok, err := lx.Next()
+			require.NoError(t, err)
+			require.NotNil(t, tok)
+			assert.Equal(t, "a", tok.Text())
+		}
+
+		for i := 0; i < 2; i++ {
+			tok, err := lx.Next()
+			assert.Nil(t, tok)
+			assert.ErrorIs(t, err, cursor.ErrRetentionExceeded)
+			assert.NotErrorIs(t, err, bytescan.ErrTokenTooLarge)
+		}
+	})
 }
 
 // TestScannerContext checks the diagnostic context accessor: it reaches back

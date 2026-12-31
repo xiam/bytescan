@@ -35,22 +35,22 @@ func countingRule(r bytescan.Rule, calls *int) bytescan.Rule {
 }
 
 // instrumented returns a copy of the node graph n whose leaves count their
-// calls in *calls.
+// calls in *calls. The copy has no part of the fingerprint.
 func instrumented(n *node, calls *int) *node {
-	c := *n
+	c := &node{kind: n.kind, min: n.min, max: n.max}
 	if n.leaf != nil {
 		if n.leaf.m != nil {
 			c.leaf = &leaf{m: countingMatcher{m: n.leaf.m, calls: calls}}
 		} else {
 			c.leaf = &leaf{rule: countingRule(n.leaf.rule, calls)}
 		}
-		return &c
+		return c
 	}
 	c.parts = make([]*node, len(n.parts))
 	for i, part := range n.parts {
 		c.parts[i] = instrumented(part, calls)
 	}
-	return &c
+	return c
 }
 
 // costRow is one measurement of TestCombinatorCost: the leaf calls per input

@@ -61,7 +61,8 @@ func input(tb testing.TB, c Case) []byte {
 	return in
 }
 
-// BenchmarkCase runs every case of namedCases in the lane of -lane. Its timer
+// BenchmarkCase runs every case of namedCases in the lane of -lane, but a
+// case that the test binary of another package runs (Case.pkg). Its timer
 // runs only over the interval of the harness: from before the first Next to
 // after the last Next returns. The setup of the scanner is outside it. In
 // the wrapped and the instrumented lanes it logs the counts of the run as a
@@ -72,6 +73,9 @@ func input(tb testing.TB, c Case) []byte {
 func BenchmarkCase(b *testing.B) {
 	for _, c := range namedCases() {
 		c := c
+		if c.pkg != "" {
+			continue
+		}
 		b.Run(c.name, func(b *testing.B) {
 			in := input(b, c)
 			b.ReportAllocs()
@@ -100,17 +104,18 @@ func BenchmarkCase(b *testing.B) {
 	}
 }
 
-// BenchmarkReference runs the outside references on every text case:
+// BenchmarkReference runs the outside references on every case of
+// namedCases that has them (the text cases and prosa):
 // BenchmarkReference/<case>/<tool>, with the tools selected by references.
 // Its timer runs only from before the first token to after the last one, as
 // that of BenchmarkCase. It logs the counts of the run as a line
 // "reference {...}" (JSON of refResult) that the runner reads. The lane of
 // the binary does not change it.
 func BenchmarkReference(b *testing.B) {
-	for _, c := range cases() {
+	for _, c := range namedCases() {
 		c := c
 		refs := references(c)
-		if refs == nil {
+		if refs == nil || c.pkg != "" {
 			continue
 		}
 		b.Run(c.name, func(b *testing.B) {

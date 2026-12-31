@@ -73,8 +73,21 @@ type Case struct {
 	rules func() []rule
 	// newCursor returns the cursor that the scanner reads r through.
 	newCursor func(r io.Reader) *cursor.Reader
+	// drive, when it is set, builds the scanners of a case with several
+	// scanners on cur, and returns the source that the harness reads and
+	// every scanner of that source. Then rules only counts the rules for the
+	// report. When drive is nil, lex builds one scanner with rules.
+	drive func(cur *cursor.Reader) (bytescan.Source, []*bytescan.Scanner)
 	// input returns the input of the case. It is called before the interval.
 	input func() ([]byte, error)
+	// pkg, when it is set, is the package, from the root of the module, whose
+	// test binary runs the case with its own BenchmarkCase, in place of the
+	// binary of this package. Only a comparison runs such a case: the binary
+	// of this package does not, and neither does the report of one commit.
+	pkg string
+	// leanRun, when it is set, runs the case on the lean path (exp/lean)
+	// directly over in, without a cursor or bytescan.Source wrapper.
+	leanRun func(in []byte, start, stop func()) (result, error)
 }
 
 // findCase returns the reference or optional case named name.
@@ -92,7 +105,8 @@ func findCase(name string) (Case, bool) {
 func namedCases() []Case {
 	named := append(cases(), coldCases()...)
 	named = append(named, unicodeCases()...)
-	return append(named, longJSONCase())
+	named = append(named, markupCases()...)
+	return append(named, longJSONCase(), prosaCase(), prosaByteCase(), prosaLeanCase())
 }
 
 // result is what one run of a case counted.
@@ -130,22 +144,34 @@ var sink *bytescan.Token
 // interface. A token of type bytescan.TokenTypeUnknown is an error: no
 // reference case has one.
 func lex(c Case, l Lane, in []byte, start, stop func()) (result, error) {
+	if c.leanRun != nil {
+		if l != Control {
+			return result{}, fmt.Errorf("%w: case %s supports only the control lane", errLaneBuild, c.name)
+		}
+		return c.leanRun(in, start, stop)
+	}
 	var counts meter.Counts
 	var r io.Reader = bytes.NewReader(in)
 	if l != Control {
 		r = meter.NewReader(r, &counts)
 	}
 	cur := c.newCursor(r)
-	sc := bytescan.NewWithCursor(cur)
-	for _, rr := range c.rules() {
-		sc.MustAddRule(rr.typ, rr.rule)
+	var src bytescan.Source
+	var scanners []*bytescan.Scanner
+	if c.drive != nil {
+		src, scanners = c.drive(cur)
+	} else {
+		sc := bytescan.NewWithCursor(cur)
+		for _, rr := range c.rules() {
+			sc.MustAddRule(rr.typ, rr.rule)
+		}
+		src, scanners = sc, []*bytescan.Scanner{sc}
 	}
-	if _, tagged := counters.OfScanner(sc); tagged != (l == Instrumented) {
+	if _, tagged := counters.OfScanner(scanners[0]); tagged != (l == Instrumented) {
 		return result{}, fmt.Errorf("%w: lane %s", errLaneBuild, l)
 	}
-	var src bytescan.Source = sc
 	if l != Control {
-		src = meter.NewSource(sc, &counts)
+		src = meter.NewSource(src, &counts)
 	}
 
 	var res result
@@ -176,7 +202,30 @@ func lex(c Case, l Lane, in []byte, start, stop func()) (result, error) {
 	}
 	if l == Instrumented {
 		res.Cursor, _ = counters.OfCursor(cur)
-		res.Scanner, _ = counters.OfScanner(sc)
+		for _, sc := range scanners {
+			s, _ := counters.OfScanner(sc)
+			res.Scanner = addScanner(res.Scanner, s)
+		}
 	}
 	return res, nil
+}
+
+// addScanner returns the counters of two scanners together: the sum of each
+// count, and the larger MaxLive.
+func addScanner(a, b counters.Scanner) counters.Scanner {
+	a.Symbols += b.Symbols
+	a.RuleCalls += b.RuleCalls
+	a.Pushbacks += b.Pushbacks
+	a.MaxLive = max(a.MaxLive, b.MaxLive)
+	a.MatcherSteps += b.MatcherSteps
+	a.MatcherTokens += b.MatcherTokens
+	a.Tokens += b.Tokens
+	a.LongTokens += b.LongTokens
+	a.Unknown += b.Unknown
+	a.Abandons.EndOfInput += b.Abandons.EndOfInput
+	a.Abandons.MoreInput += b.Abandons.MoreInput
+	a.Abandons.Error += b.Abandons.Error
+	a.StepBacks += b.StepBacks
+	a.StepBackBytes += b.StepBackBytes
+	return a
 }

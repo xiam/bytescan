@@ -23,6 +23,12 @@ code does today is marked **Current contract** and cites a test or a symbol.
 The other sections keep the design as it was proposed. Form B stays on this
 page as the design that was not taken.
 
+On 2026-12-06 the owner set a later direction: generated code for a rule set,
+as a second mode beside the VM. Its matcher path is built; see
+[production mode](production-mode.md). It does not change this page: the
+table compiler still bypasses nothing, and form B is still not built. See the
+[decision log](design-principles.md#owner-decisions).
+
 This page states no measured number. The shares of the time and the expected
 gain are in an internal estimate under `internal-docs/benchmarks/`, which the
 release does not export.

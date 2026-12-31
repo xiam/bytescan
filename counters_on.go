@@ -61,6 +61,11 @@ func (s *scanCounters) token(typ TokenType, long bool) {
 	}
 }
 
+// matcherToken counts one committed token that a generated matcher decided.
+func (s *scanCounters) matcherToken() {
+	s.c.MatcherTokens++
+}
+
 // abandon counts one call that commits no token and returns err. Next returns
 // io.EOF and ErrMoreInput unwrapped, so they are compared directly.
 func (s *scanCounters) abandon(err error) {
@@ -90,4 +95,12 @@ func (r ruleCounters) step(calls, pushbacks, live int) {
 	c.RuleCalls += uint64(calls)
 	c.Pushbacks += uint64(pushbacks)
 	c.MaxLive = max(c.MaxLive, uint64(live))
+}
+
+// matcherStep counts one step of a generated matcher.
+func (r ruleCounters) matcherStep() {
+	if r.sc == nil {
+		return
+	}
+	r.sc.c.MatcherSteps++
 }

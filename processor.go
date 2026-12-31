@@ -2,6 +2,7 @@ package bytescan
 
 import (
 	"fmt"
+	"unicode/utf8"
 )
 
 type ruleState struct {
@@ -44,6 +45,20 @@ type rulesProcessor struct {
 	// here. The scanner's own symbols always fit, so wide stays empty unless a
 	// Cursor of the caller reports a rune or a size out of the packed range.
 	wide []Symbol
+
+	// matcher is the generated matcher of the rules, or nil on the VM. With
+	// it, Process steps the matcher instead of calling the rules, and states
+	// is not used (see processMatcher). The scanner sets it once, when it
+	// builds the processor (Scanner.chooseMatcher).
+	matcher     *matcher
+	matcherUTF8 bool
+
+	// matchState is the state of the matcher after the symbols of the token.
+	// matchRule is the rule of the longest match so far, or -1, and matchLen
+	// its number of symbols.
+	matchState int32
+	matchRule  int32
+	matchLen   int
 }
 
 // The layout of a packed stack entry. A symbol fits when its rune is -1
@@ -101,6 +116,12 @@ func (rp *rulesProcessor) Reset() {
 	rp.soleSlot = 0
 	rp.buf = rp.buf[:0]
 	rp.wide = rp.wide[:0]
+	if rp.matcher != nil {
+		rp.matchState = 0
+		rp.matchRule = -1
+		rp.matchLen = 0
+		return
+	}
 	for i := range rp.states {
 		state := &rp.states[i]
 		state.rule = state.initialRule
@@ -110,6 +131,10 @@ func (rp *rulesProcessor) Reset() {
 }
 
 func (rp *rulesProcessor) Process(s Symbol) (TokenType, int) {
+	if rp.matcher != nil {
+		return rp.processMatcher(s)
+	}
+
 	// Process the symbol through all active rules
 	activeRules := rp.processSymbol(s)
 
@@ -214,6 +239,83 @@ func (rp *rulesProcessor) processSymbol(s Symbol) int {
 	rp.ctr.step(calls+pushbacks, pushbacks, activeRules)
 
 	return activeRules
+}
+
+// processMatcher is Process on the matcher path: it steps the generated
+// matcher once over s, where processSymbol calls the active rules, and it
+// decides at the same symbol (docs/specs/production-mode.md, "The matcher
+// path"). It keeps the token's stack as processSymbol does, so the scanner
+// reads the token from it in the same way.
+//
+//   - The matcher decides when no rule can read another byte (its state is not
+//     alive): processSymbol has no active rule left then.
+//   - The synthetic EOF symbol is not stepped: as on the VM, no match counts it,
+//     and the token is decided.
+//   - The longest match wins, and among matches of the same length the first
+//     registered rule, which the state records: pickBestMatch decides so.
+//   - With no match, or with a match of a rule whose type is TokenTypeUnknown,
+//     the unknown token of one symbol.
+//
+// The scanner uses a matcher only on a byte cursor, whose symbols are the runes
+// U+0000 to U+00FF. A symbol out of that range cannot come; if one did, no rule
+// would read it, and the matcher decides there.
+func (rp *rulesProcessor) processMatcher(s Symbol) (TokenType, int) {
+	rp.push(s)
+
+	if !s.IsEOF() {
+		m := rp.matcher
+		if rp.matcherUTF8 {
+			if utf8.ValidRune(s.r) {
+				st := rp.matchState
+				if s.r < utf8.RuneSelf {
+					st = m.step(st, byte(s.r))
+					rp.ctr.matcherStep()
+				} else {
+					var b [utf8.UTFMax]byte
+					n := utf8.EncodeRune(b[:], s.r)
+					for i := 0; i < n; i++ {
+						st = m.step(st, b[i])
+						rp.ctr.matcherStep()
+						if !m.alive[st] && m.accept[st] < 0 {
+							break
+						}
+					}
+				}
+				rp.matchState = st
+				if rule := m.accept[st]; rule >= 0 {
+					rp.matchRule = rule
+					rp.matchLen = len(rp.buf)
+				}
+				if m.alive[st] {
+					return TokenTypeUnknown, -1
+				}
+			}
+		} else if s.r >= 0 && s.r <= 0xFF {
+			st := m.step(rp.matchState, byte(s.r))
+			rp.matchState = st
+			rp.ctr.matcherStep()
+
+			if rule := m.accept[st]; rule >= 0 {
+				rp.matchRule = rule
+				rp.matchLen = len(rp.buf)
+			}
+			if m.alive[st] {
+				return TokenTypeUnknown, -1
+			}
+		}
+	}
+
+	if rp.matchRule < 0 {
+		return TokenTypeUnknown, 1
+	}
+
+	// As in Process, a match of a rule whose type is TokenTypeUnknown is the
+	// unknown token of one symbol.
+	best := rp.rules[rp.matchRule]
+	if best == TokenTypeUnknown {
+		return TokenTypeUnknown, 1
+	}
+	return best, rp.matchLen
 }
 
 func (rp *rulesProcessor) pickBestMatch() (TokenType, int) {

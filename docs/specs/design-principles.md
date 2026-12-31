@@ -254,6 +254,150 @@ meaningful.
 
 ### Owner decisions
 
+- **2026-12-30 — the shape of the lean API (question 36).** The owner
+  approved the proposed shape of the
+  [lean path](production-mode.md#the-lean-path) with four amendments:
+  (1) byte mode is the only fast mode; (2) a scanner can be set to a new
+  text without an allocation; (3) the per-token size limit is in the first
+  version, keeping the speculative lookahead budget semantics of
+  `bytescan.Scanner`; and (4) the first version is for a text in memory, in
+  an experimental package under `exp/` (`exp/lean`), with calls that a
+  stream version can share. Names and signatures in `exp/` stay changeable.
+  **Current contract** for the in-memory lean path (`exp/lean`,
+  `TestZeroAllocsGenerated`, `TestMaxTokenBytesBothBackends`,
+  `TestVMFallbackParity`, `TestLeanEqualTokensByteMode`); the stream version
+  remains an **Intended capability**.
+- **2026-12-08 — the generated path moves under `exp`.** Every exported name
+  of the generated path moves into the experimental package `exp/matcher`,
+  so the stable packages `bytescan` and `rules/core` export nothing
+  experimental, and a change to the generator or its removal breaks no user
+  of the stable API. The names are `matcher.Register`, `matcher.UseVM`,
+  `matcher.InUse`, which takes the scanner, `matcher.Rule`, `matcher.Set`
+  and `Set.Encode`, and the subpackage `exp/matcher/gen` with `File` and
+  `File.Write`. They replace `RegisterMatcher`, `UseVM`,
+  `Scanner.UsesMatcher`, `core.MatcherRule`, `core.MatcherSet`,
+  `MatcherSet.Encode` and package `rules/core/matchergen`, which no release
+  had. The registry, the choice of the path and the switch stay in
+  `bytescan`, and the automaton builder, its encoder and the fingerprint stay
+  in `rules/core`; `exp/matcher` reaches them through internal packages.
+  **Current contract** (`TestStableImports` in `exp/matcher`;
+  [production mode](production-mode.md#the-matcher-path)).
+- **2026-12-08 — the generated path is optional and experimental.** The
+  [production mode](production-mode.md) and every exported name of its
+  generated path (`RegisterMatcher`, `UseVM`, `Scanner.UsesMatcher`,
+  `core.MatcherSet`, `core.MatcherRule`, `MatcherSet.Encode` and package
+  `rules/core/matchergen`) are experimental: they may change or be removed
+  in any release, and the compatibility promise of bytescan does not cover
+  them. Using them is optional, because the rules and the VM are the
+  reference. **Current contract:** the comment of package `exp/matcher`,
+  where the names moved later that day (see the entry above), the
+  [guide](../guides/generated-code.md), the header of the generated file
+  and the status of the production mode say so.
+- **2026-12-08 — the cost of building a scanner without generated code.**
+  A scanner on a byte cursor computed the fingerprint of its whole rule set
+  each time it was built, even in a program with no generated code, as an
+  internal measurement showed. The owner decided to remove that cost in the
+  milestone of the matcher path, in two parts: a scanner computes no
+  fingerprint while no matcher is registered, and the parts of a rule are
+  computed once for all the scanners that use it. **Current contract**
+  (`TestChooseMatcherEmptyRegistry`, `TestFingerprintPartsReused`;
+  [production mode](production-mode.md#when-a-scanner-uses-the-vm)).
+- **2026-12-08 — the names of the generator.** The owner accepted the
+  exported names that the generator of the
+  [production mode](production-mode.md#generated-code-and-the-fingerprint)
+  proposed: `core.MatcherRule`, `core.MatcherSet`, `MatcherSet.Encode`, and
+  package `rules/core/matchergen` with `File` and `File.Write`. They moved
+  to `exp/matcher` later that day (see the first entry of the day).
+  **Current contract** (`TestMatcherSetEncode`, `TestFileWrite`).
+- **2026-12-07 — the names of the matcher path.** The owner decided the
+  exported API of the [matcher path](production-mode.md#the-matcher-path):
+  `RegisterMatcher(fingerprint string, tables string)`, whose tables are an
+  opaque string with a version of its format, and no exported matcher type;
+  `UseVM(on bool) (was bool)`, whose default the build tag `bytescan_vm`
+  sets; and `(*Scanner).UsesMatcher() bool`. They moved to `exp/matcher` on
+  2026-12-08 (see that entry). The owner also decided that the
+  committed tables can be checked: the generated file explains itself in a
+  header, and a generated test builds the tables again and compares them
+  byte for byte. **Current contract** (`TestUseVM`, `TestFileHeader`,
+  `TestBytescanMatchers`).
+- **2026-12-07 — the fingerprint of a rule set.** The fingerprint by which
+  a scanner of the [production mode](production-mode.md#generated-code-and-the-fingerprint)
+  finds its generated code is a cryptographic hash of the node graph of each
+  rule (the kind of each node, its parts in order, the bounds of a counted
+  repetition), the parameters of each primitive, each class by its answers
+  for the 256 runes U+0000 to U+00FF, the order of the rules, their token
+  types, and the version of the format of the generated code. A literal that
+  ignores case enters by the runes that match each of its runes. The version
+  of the generator does not enter. A class that a caller supplies is covered,
+  under practice 6. A rule set that the fingerprint cannot describe exactly
+  has none, and its scanner uses the VM. The owner accepted the proposal of
+  the specification, in the words "Accept the proposal", over a narrower
+  answer that leaves a caller's class to the VM and over deciding later.
+  **Current contract:** `rules/core` computes the fingerprint, and a scanner
+  on a byte cursor finds its generated code by it
+  ([production mode](production-mode.md#generated-code-and-the-fingerprint)).
+  Closes question 34; see
+  [Closed design questions](#closed-design-questions).
+- **2026-12-06 — the build tag `bytescan_vm`.** The build tag that forces
+  the VM in the [production mode](production-mode.md#turning-it-off) is
+  named `bytescan_vm`. The owner had said `debug` on 2026-12-02 and then
+  considered `vm` and `bvm`. A build tag applies to every package of a
+  build, so the owner chose a name with the module in it, in the words
+  "okay bytescan_vm": it cannot switch another dependency, and it explains
+  itself in a build command. This settles the name that decision 4 of the
+  entry below left open. **Current contract:** the tag sets the default of
+  the run-time switch `matcher.UseVM`
+  ([production mode](production-mode.md#turning-it-off)). Closes question
+  33; see
+  [Closed design questions](#closed-design-questions).
+- **2026-12-06 — the lean path looks back through a window.** On a stream,
+  the lean path of the [production mode](production-mode.md#the-lean-path)
+  keeps a look-back window that the consumer sets: the last bytes before the
+  position, within which the consumer may go back. The owner proposed it in
+  the words "we should be able to configure it [...] we should make it
+  optional. Some people will use look back and some others won't need it."
+  The default window is zero, in the words "Zero by default": a stream is
+  then read forward only, and a scan that never goes back pays nothing for
+  the window. A return past the window is an error, never a wrong token.
+  **Intended capability:** nothing of it is built. Closes question 32; see
+  [Closed design questions](#closed-design-questions).
+- **2026-12-06 — a production mode: generated code beside the VM.** After two
+  measurement spikes, the owner accepted seven decisions together, in the
+  words "all sounds good". They set a direction. **Current contract** for
+  the matcher path, which is built with its fingerprint, its switches and its
+  counters; the lean path is an **Intended capability**. The
+  [production mode](production-mode.md) says which statement is which.
+  1. **Generated code is a second mode beside the VM.** Principle 1 stays as
+     it is and keeps describing the VM. The VM is the reference: generated
+     code for a rule set must give the tokens that the VM gives for it. This
+     does not reverse the decision of 2026-11-23 below: no form of the table
+     compiler bypasses the VM, and form B is still not built. It takes up
+     the later direction that the owner recorded on that day, to precompile
+     rules into automata. The rules stay composed as they are today
+     (owner, 2026-12-02: keep that pattern and generate optimized code from
+     it).
+  2. **Two paths.** First, a generated matcher behind the scanner API of
+     today, with no change for a consumer. Second, a lean token path for a
+     text in memory, as a smaller API that a consumer opts in to.
+  3. **Generated code is committed** in the package that defines the rules,
+     and `go generate` writes it. A fingerprint of the rule set guards it: a
+     scanner whose rules do not match the fingerprint uses the VM.
+  4. **A scanner finds its generated code by that fingerprint,** so consumer
+     code does not change. A build tag and a run-time switch force the VM,
+     and both paths stay compiled so that tests can compare them. The name
+     of the tag is not decided.
+  5. **Core rules only, in a first version.** A rule set with a rule that
+     `rules/core` did not build uses the VM.
+  6. **A first version covers byte cursors and pure core rules without
+     lookahead.** Every other case uses the VM, with the same tokens.
+     Whether the lean path reads a stream and reports lines is open until it
+     is measured.
+  7. **The generated paths get counters of their own.** The existing engine
+     counters keep their meaning.
+
+  The measurements behind these decisions are internal reports, which the
+  release does not export. The design that follows from this entry is the
+  [production mode](production-mode.md).
 - **2026-11-23 — practice 6 on classes.** The owner adopted, in the words
   "Adopt practice 6 (Recommended)", the rule that a class gives the same
   answer for the same rune and has no side effect. A class is a set of runes
@@ -604,6 +748,31 @@ meaningful.
   VM, so form B, one table for the whole rule set of a scanner, is not
   built. Classes give the same answer for the same rune (practice 6).
   ([Table compiler](table-compiler.md))
+- <a name="question-32"></a>**32. A return to an earlier offset on a stream, in the lean path** —
+  closed by the owner decision of 2026-12-06 above. The lean path keeps a
+  look-back window that the consumer sets, zero by default, and a return
+  past it is an error. A consumer that goes back without a bound holds its
+  text in memory, or uses the matcher path, which keeps the checkpoints of
+  the cursor. ([Production mode](production-mode.md#the-lean-path))
+- <a name="question-33"></a>**33. The name of the build tag that forces the VM** — closed by the
+  owner decision of 2026-12-06 above: `bytescan_vm`. The tag selects a
+  default only; both paths stay compiled.
+  ([Production mode](production-mode.md#turning-it-off))
+- <a name="question-34"></a>**34. The fingerprint of a rule set** — closed by
+  the owner decision of 2026-12-07 above. It is a cryptographic hash of the
+  structure of each rule, the parameters of each primitive, each class by its
+  answers for the runes U+0000 to U+00FF, the order of the rules, their token
+  types and the version of the format of the generated code; not the version
+  of the generator. A class that a caller supplies enters by its answers, as
+  a class of `rules/core` does.
+  ([Production mode](production-mode.md#generated-code-and-the-fingerprint))
+- <a name="question-36"></a>**36. The shape of the lean API** — closed by
+  the owner decision of 2026-12-30 above. Byte mode is the only fast mode; a
+  scanner can be set to a new text without an allocation; the per-token size
+  limit is in the first version; and the first version is for a text in
+  memory under `exp/` (`exp/lean`), with calls that a stream version can
+  share. Names and signatures in `exp/` stay changeable.
+  ([Production mode](production-mode.md#the-lean-path))
 
 ### Known deviations
 

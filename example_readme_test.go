@@ -15,11 +15,9 @@ import (
 	"github.com/xiam/bytescan/statelex"
 )
 
-// The examples in this file hold the code of the README, so that every code
-// block of the README compiles and runs. Keep the two in step: a change to one
-// is a change to the other.
+// Keep these examples in step with the README and its linked guides.
 
-// Example_text is the first README example: the body of its main function.
+// Example_text runs the text scanner from the README.
 func Example_text() {
 	lx := bytescan.New(strings.NewReader("say hello\nto the world"))
 
@@ -50,7 +48,7 @@ func Example_text() {
 	// line 2, column 7: WORD "world"
 }
 
-// Example_binary is the second README example: the body of its main function.
+// Example_binary runs the program in docs/guides/escape-framed.md.
 func Example_binary() {
 	frames := []byte{0x01, 0x02, 0xDB, 0xDC, 0x03, 0xC0, 0xDB, 0xDD, 0xFF, 0xC0}
 
@@ -84,8 +82,7 @@ func Example_binary() {
 	// 9 END 1 c0
 }
 
-// Example_edit is the third README example, in the section "Text that
-// changes".
+// Example_edit illustrates the README section "Text that changes".
 func Example_edit() {
 	ms := modes.NewModeSet("text")
 	ms.Mode("text").

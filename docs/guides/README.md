@@ -61,7 +61,9 @@ Start with the first one and move down only when a question below says so.
 the per-token guard (`WithMaxTokenBytes`), `Release`, retention, and soak
 tests with [`streamtest`](../../streamtest). [how-it-works.md](how-it-works.md)
 explains the parts of bytescan, the constructors, token positions and the
-text around a token.
+text around a token. [generated-code.md](generated-code.md) shows how to make
+a scanner of `rules/core` rules faster with generated code, and how to turn
+it off.
 
 ## Rules that hold for every technique
 

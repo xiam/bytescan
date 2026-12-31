@@ -120,6 +120,9 @@ func selectCases(only string) ([]Case, error) {
 		if !ok {
 			return nil, fmt.Errorf("-cases: no case %q", name)
 		}
+		if c.pkg != "" {
+			return nil, fmt.Errorf("-cases: the case %q runs in the test binary of %s, which only -kind compare builds", name, c.pkg)
+		}
 		cs = append(cs, c)
 	}
 	return cs, nil
@@ -371,9 +374,12 @@ type slot struct {
 	ref  tool
 }
 
-// slotsOf returns the runs of one round of case c: the three lanes, then the
-// outside references of a text case.
+// slotsOf returns the runs of one round of case c: the supported lanes, then
+// the outside references of a text case.
 func slotsOf(c Case) []slot {
+	if c.leanRun != nil {
+		return []slot{{lane: Control}}
+	}
 	var s []slot
 	for _, l := range allLanes {
 		s = append(s, slot{lane: l})
@@ -443,6 +449,16 @@ func rounds(c Case, n int, bins binaries, rawDir string, cr *caseReport, r *Repo
 		if err := os.WriteFile(s.file(rawDir, c), raw[s].Bytes(), 0o644); err != nil {
 			return err
 		}
+	}
+	if c.leanRun != nil {
+		ctl, err := summary(rawFile(rawDir, c, Control))
+		if err != nil {
+			return err
+		}
+		cr.lanes = map[Lane]map[string]stat{
+			Control: ctl,
+		}
+		return nil
 	}
 	// The counts do not depend on timing: every run of a lane, and of a
 	// reference, counts the same.
@@ -524,7 +540,7 @@ func runOnce(bins binaries, c Case, s slot) ([]byte, error) {
 	return stdout.Bytes(), nil
 }
 
-var benchLine = regexp.MustCompile(`^BenchmarkCase/([^\s-]+)(?:-(\d+))?\s+(\d+)\s+(\d+) ns/op`)
+var benchLine = regexp.MustCompile(`^BenchmarkCase/(\S+?)(?:-(\d+))?\s+(\d+)\s+(\d+) ns/op`)
 
 // parseRun reads the output of one run: one benchmark line of the case, with
 // its GOMAXPROCS suffix, and in the wrapped and the instrumented lanes the

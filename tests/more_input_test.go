@@ -1,12 +1,14 @@
 package tests
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 	"unicode/utf8"
 
@@ -26,23 +28,23 @@ import (
 // bytescan.ErrMoreInput after the tokens that the rules decided.
 
 // feedSource is an io.Reader that never blocks. Read returns the input fed so
-// far. When it has none, Read returns cursor.ErrMoreInput, or io.EOF after
-// end is called. reads counts the calls to Read.
+// far. When it has none, Read returns cursor.ErrMoreInput or a terminal error.
+// end sets the terminal error to io.EOF. reads counts the calls to Read.
 type feedSource struct {
-	buf   []byte
-	ended bool
-	reads atomic.Int64
+	buf      []byte
+	terminal error
+	reads    atomic.Int64
 }
 
 func (s *feedSource) feed(p string) { s.buf = append(s.buf, p...) }
 
-func (s *feedSource) end() { s.ended = true }
+func (s *feedSource) end() { s.terminal = io.EOF }
 
 func (s *feedSource) Read(p []byte) (int, error) {
 	s.reads.Add(1)
 	if len(s.buf) == 0 {
-		if s.ended {
-			return 0, io.EOF
+		if s.terminal != nil {
+			return 0, s.terminal
 		}
 		return 0, cursor.ErrMoreInput
 	}
@@ -464,7 +466,13 @@ func TestMoreInputNoFalseEnd(t *testing.T) {
 // returns io.EOF again on every later call. An open string gives the tokens
 // that its shorter matches allow, as on a plain reader.
 func TestMoreInputTrueEnd(t *testing.T) {
-	for _, input := range []string{"say \"open", "a /* open", "foo", "3.", "x\xc3"} {
+	for _, input := range []string{
+		"say \"open",
+		"a /* open",
+		"foo",
+		"3.",
+		"x\xc3",
+	} {
 		t.Run(fmt.Sprintf("%q", input), func(t *testing.T) {
 			src := &feedSource{}
 			sc := bytescan.NewWithCursor(cursor.NewReader(src))
@@ -486,27 +494,154 @@ func TestMoreInputTrueEnd(t *testing.T) {
 	}
 }
 
-// TestMoreInputMaxTokenBytes checks that WithMaxTokenBytes still fails an
-// unfinished token that grows past the bound, and that an unfinished token
-// within the bound gives the signal.
-func TestMoreInputMaxTokenBytes(t *testing.T) {
-	newScanner := func(src *feedSource) *bytescan.Scanner {
-		sc := bytescan.NewWithCursorOptions(cursor.NewReader(src), bytescan.WithMaxTokenBytes(4))
-		addMoreInputRules(sc, nil)
+// TestMoreInputTokenCommitment checks that a pause leaves a shorter match
+// pending, even when the next rune arrives in pieces. The first registered
+// match wins a tie, and at EOF the shorter match can finally commit.
+func TestMoreInputTokenCommitment(t *testing.T) {
+	const input = "!aé!a"
+	newScanner := func(cur *cursor.Reader) *bytescan.Scanner {
+		sc := bytescan.NewWithCursor(cur)
+		sc.MustAddRule("SEPARATOR", core.Literal("!"))
+		sc.MustAddRule("SHORT", core.Literal("a"))
+		sc.MustAddRule("FIRST", core.Literal("aé"))
+		sc.MustAddRule("SECOND", core.Literal("aé"))
 		return sc
 	}
+	want := []string{
+		`SEPARATOR "!" @1:0+1 [0,1)`,
+		`FIRST "aé" @1:1+2 [1,4)`,
+		`SEPARATOR "!" @1:3+1 [4,5)`,
+		`SHORT "a" @1:4+1 [5,6)`,
+	}
 
+	for _, tc := range []struct {
+		name   string
+		reader io.Reader
+	}{
+		{"whole read", strings.NewReader(input)},
+		{"one-byte reads", iotest.OneByteReader(strings.NewReader(input))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := drainMore(t, newScanner(cursor.NewReader(tc.reader)))
+			require.Equal(t, io.EOF, err)
+			assert.Equal(t, want, got)
+		})
+	}
+
+	t.Run("paused reads", func(t *testing.T) {
+		src := &feedSource{}
+		cur := cursor.NewReader(src)
+		sc := newScanner(cur)
+		checkPause := func(offset int, wantTokens []string) {
+			t.Helper()
+			got, err := drainMore(t, sc)
+			require.Equal(t, bytescan.ErrMoreInput, err)
+			assert.Equal(t, wantTokens, got)
+			assert.Equal(t, offset, cur.Cursor().ByteOffset())
+
+			for i := 0; i < 2; i++ {
+				tok, err := sc.Next()
+				require.Equal(t, bytescan.ErrMoreInput, err)
+				assert.Nil(t, tok)
+				assert.Equal(t, offset, cur.Cursor().ByteOffset())
+			}
+		}
+
+		src.feed(input[:2])
+		checkPause(1, want[:1])
+		src.feed(input[2:3]) // first byte of é
+		checkPause(1, nil)
+		src.feed(input[3:])
+		checkPause(5, want[1:3])
+
+		src.end()
+		got, err := drainMore(t, sc)
+		require.Equal(t, io.EOF, err)
+		assert.Equal(t, want[3:], got)
+		assert.Equal(t, len(input), cur.Cursor().ByteOffset())
+	})
+}
+
+// TestMoreInputLookaheadTie checks that new input can resolve a tie even
+// when the winning rule needs only lookahead and consumes the same bytes.
+func TestMoreInputLookaheadTie(t *testing.T) {
 	src := &feedSource{}
-	sc := newScanner(src)
-	src.feed(`"ab`)
-	_, err := sc.Next()
+	cur := cursor.NewReader(src)
+	sc := bytescan.NewWithCursor(cur)
+	sc.MustAddRule("WITH_LOOKAHEAD", core.FollowedBy(core.Literal("a"), core.Literal("b")))
+	sc.MustAddRule("PLAIN", core.Literal("a"))
+	sc.MustAddRule("B", core.Literal("b"))
+
+	src.feed("a")
+	tok, err := sc.Next()
 	require.Equal(t, bytescan.ErrMoreInput, err)
+	assert.Nil(t, tok)
+	assert.Zero(t, cur.Cursor().ByteOffset())
+
+	src.feed("b")
+	src.end()
+	got, err := drainMore(t, sc)
+	require.Equal(t, io.EOF, err)
+	assert.Equal(t, []string{`WITH_LOOKAHEAD "a" @1:0+1 [0,1)`, `B "b" @1:1+1 [1,2)`}, got)
+}
+
+// TestMoreInputUTF8ThenReadError checks that a terminal source error ends
+// the wait for a continuation byte. The scanner can commit a token from
+// buffered input before it returns that error without consuming more input.
+func TestMoreInputUTF8ThenReadError(t *testing.T) {
+	src := &feedSource{}
+	cur := cursor.NewReader(src)
+	sc := bytescan.NewWithCursor(cur)
+	sc.MustAddRule("ACCENT", core.Literal("é"))
+
+	src.feed("\xc3")
+	tok, err := sc.Next()
+	require.Equal(t, bytescan.ErrMoreInput, err)
+	assert.Nil(t, tok)
+	assert.Zero(t, cur.Cursor().ByteOffset())
+
+	src.terminal = errors.New("test source failure")
+	tok, err = sc.Next()
+	require.NoError(t, err)
+	require.NotNil(t, tok)
+	assert.Equal(t, bytescan.TokenTypeUnknown, tok.Type())
+	assert.Equal(t, "\uFFFD", tok.Text())
+	assert.Equal(t, 0, tok.Span().Start().ByteOffset())
+	assert.Equal(t, 1, tok.Span().End().ByteOffset())
+	start := cur.Cursor()
+	assert.Equal(t, 1, start.ByteOffset())
+
+	for i := 0; i < 2; i++ {
+		tok, err := sc.Next()
+		assert.Nil(t, tok)
+		assert.ErrorIs(t, err, src.terminal)
+		assert.Equal(t, start, cur.Cursor())
+	}
+}
+
+// TestMoreInputMaxTokenBytes checks that replaying a paused token past the
+// bound fails without consuming input, including on a retry of the failure.
+func TestMoreInputMaxTokenBytes(t *testing.T) {
+	src := &feedSource{}
+	cur := cursor.NewReader(src)
+	sc := bytescan.NewWithCursorOptions(cur, bytescan.WithMaxTokenBytes(4))
+	addMoreInputRules(sc, nil)
+	src.feed(`"ab`)
+	tok, err := sc.Next()
+	require.Equal(t, bytescan.ErrMoreInput, err)
+	assert.Nil(t, tok)
+	start := cur.Cursor()
+	assert.Zero(t, start.ByteOffset())
 
 	src.feed(`cdef`)
-	_, err = sc.Next()
-	assert.ErrorIs(t, err, bytescan.ErrTokenTooLarge)
-	assert.ErrorIs(t, err, cursor.ErrRetentionExceeded)
-	assert.NotErrorIs(t, err, bytescan.ErrMoreInput)
+	for i := 0; i < 2; i++ {
+		tok, err := sc.Next()
+		assert.Nil(t, tok)
+		assert.ErrorIs(t, err, bytescan.ErrTokenTooLarge)
+		assert.ErrorIs(t, err, cursor.ErrRetentionExceeded)
+		assert.NotErrorIs(t, err, bytescan.ErrMoreInput)
+		assert.Equal(t, start, cur.Cursor())
+	}
 }
 
 // TestMoreInputInsideALongToken covers the signal inside a long token. The

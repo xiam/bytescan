@@ -9,6 +9,7 @@ import (
 
 	"github.com/xiam/bytescan"
 	"github.com/xiam/bytescan/cursor"
+	"github.com/xiam/bytescan/rules/core"
 )
 
 // The tests in this file check lookahead built from pushback: multi-symbol and
@@ -460,20 +461,21 @@ func TestLookaheadUnboundedReadAheadHitsByteBound(t *testing.T) {
 	require.Len(t, exceeds, maxBytes+1)
 
 	t.Run("over the bound", func(t *testing.T) {
-		lx := bytescan.NewWithOptions(strings.NewReader(exceeds), bytescan.WithMaxTokenBytes(maxBytes))
+		cur := cursor.NewReader(strings.NewReader(exceeds))
+		lx := bytescan.NewWithCursorOptions(cur, bytescan.WithMaxTokenBytes(maxBytes))
+		lx.MustAddRule("PREFIX", core.Literal("ab"))
 		lx.MustAddRule(lexTypeMatch, newUnboundedLongerRule())
+		start := cur.Cursor()
 
-		rejected := func() {
+		// The shorter rule accepts before the longer branch exhausts the
+		// budget. Neither the failed call nor its retry commits that prefix.
+		for i := 0; i < 2; i++ {
 			lex, err := lx.Next()
-			require.Error(t, err)
 			assert.Nil(t, lex)
+			assert.ErrorIs(t, err, bytescan.ErrTokenTooLarge)
 			assert.ErrorIs(t, err, cursor.ErrRetentionExceeded)
+			assert.Equal(t, start, cur.Cursor())
 		}
-
-		// A failed Next consumes nothing, so the retry fails the same way. Had
-		// the first call consumed "ab", the 63 bytes left would fit the bound.
-		rejected()
-		rejected()
 	})
 
 	t.Run("within the bound", func(t *testing.T) {

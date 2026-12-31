@@ -110,18 +110,72 @@ and **no** implementation roadmap, and nothing in it is available API.
 `NotFollowedBy`). This was open design question 8, closed by the owner decision
 of 2026-11-13 ([decision log](design-principles.md#owner-decisions)).
 
-- *Inside a composed rule, leftmost-longest.* A composed rule matches the
-  longest text that any way through its parts matches, as Go's `regexp`
-  with `Longest()`; an alternation does not depend on the order of its
-  rules. Evidence: `TestCoreCombinatorsMatchRegexpOracle`
-  (`tests/core_combinator_oracle_test.go`, 33 rules, 127,474 inputs, the
-  regexp oracle) and `TestEngineMatchesReference`
-  (`rules/core/engine_internal_test.go`, an independent evaluator, nested
-  and nullable lookahead included).
-- *Between registered rules, unchanged.* A composed rule is one registered
-  rule: the VM picks the longest match among registered rules and breaks a
-  tie by registration order. Evidence: `TestCombinatorTies`
-  (`rules/core/combinator_test.go`).
+### Match endpoints
+
+An endpoint is the position just past the symbols matched by a rule. A
+registered rule starts at the current token start. Its parts can start at
+later positions.
+
+- *Choice* makes every endpoint of its alternatives available to an enclosing
+  combinator. The order of alternatives has no effect on those endpoints.
+- *Sequence* starts each part at every endpoint of the preceding part. Only
+  endpoints reached after the last part count as complete sequence matches.
+  At the top level, the composed rule's match is the longest complete one.
+  Evidence: `TestSequenceChoiceEndpoints`
+  (`rules/core/combinator_test.go`), `TestCoreCombinatorsMatchRegexpOracle`
+  (`tests/core_combinator_oracle_test.go`), and `TestEngineMatchesReference`
+  (`rules/core/engine_internal_test.go`).
+- *Empty matches and repetition.* An empty match ends where it starts.
+  `Optional` supplies this endpoint so that the next part of a sequence can
+  start at the same position. Repetition starts the next iteration from an
+  endpoint of the preceding one and contributes endpoints at the allowed
+  counts. Required copies of a nullable part may match empty. The unbounded
+  loop starts an iteration at a position only once, including when a
+  lookahead inside the repeated part decides late. Evidence:
+  `TestNullableRepetitionWithLookahead` and the `(?:a?){2,3}b` case of
+  `TestCoreCombinatorsMatchRegexpOracle`.
+- *Opaque parts.* A rule exposed to the combinators as an opaque part, such as
+  a hand-written rule or a wrapper around a core rule, follows the VM's rule
+  protocol, including pushback. The enclosing rule can use only the
+  endpoints that this part reports through accepts that grow its match.
+  Evidence: `TestSequenceWithPushBackChain`, `TestOpaqueRuleIsAtomic`, and
+  `TestWrappedCoreRuleIsOpaque`.
+
+The following byte offsets count from the token start for
+`Sequence(Choice(Literal("a"), Literal("ab")), Literal("b"))`.
+
+| Input | Choice matches `a` | Choice matches `ab` | Complete endpoints |
+| --- | --- | --- | --- |
+| `ab` | The suffix starts at 1 and ends at 2. | The suffix starts at 2, at EOF, and fails. | 2 |
+| `abb` | The suffix starts at 1 and ends at 2. | The suffix starts at 2 and ends at 3. | 2, 3 |
+
+### Token commitment
+
+- *Longest match and ties.* Each composed rule competes as one registered
+  rule. The scanner commits the longest accepted match. On `abb` the example
+  rule matches through offset 3 and beats a separately registered
+  `Literal("ab")`. On `ab` both rules match through offset 2, so whichever was
+  registered first supplies the token type. Evidence:
+  `TestSequenceChoiceEndpoints`, `TestCombinatorTies`, and
+  `TestEqualMatchesResolveToTheFirstRegisteredRule`
+  (`tests/scanner_matching_test.go`).
+- *Progress.* Only positive-width matches become tokens. On input `b`,
+  `Optional(Literal("a"))` can contribute offset 0 in a composition, where
+  a suffix could still consume the `b`. With only that optional rule
+  registered, the scanner emits one `UNKNOWN` token for the `b`. With no real
+  input left, `Next` returns `io.EOF`. Evidence: `TestNullableRuleAlone`, the
+  `a?b` case of `TestCoreCombinatorsMatchRegexpOracle`, and
+  [Progress and zero-length behavior](rule-vm-contract.md#progress-and-zero-length-behavior).
+- *EOF.* True EOF ends the competition. A required suffix that still needs
+  input cannot complete, and earlier complete matches remain eligible.
+  A custom rule can settle at EOF with a pushback that excludes the synthetic
+  EOF symbol. The VM discards an accept that includes that symbol. Evidence:
+  `TestScannerEdgeCasesAtEOF`, `TestAcceptOfEOFSymbolIsDiscarded`
+  (`tests/scanner_eof_test.go`), and
+  [EOF handling](rule-vm-contract.md#eof-handling).
+
+### Other composition behavior
+
 - *Settling.* A composed rule settles with delayed acceptance: it accepts
   when everything read matches, and otherwise ends with one terminal
   pushback chain to its longest match, as in
@@ -135,18 +189,6 @@ of 2026-11-13 ([decision log](design-principles.md#owner-decisions)).
   pending lookahead without a match. Evidence: `TestFollowedBy`,
   `TestNotFollowedBy`. A negative lookahead decides only after every
   negative lookahead inside it has decided. Evidence: `TestNestedLookahead`.
-- *Hand-written parts.* A rule that `rules/core` did not build composes as an
-  opaque part: it runs as the VM runs a registered rule, its own pushback
-  chains included, and only the ends it reports count — the accepts that
-  grow its match. Evidence: `TestSequenceWithPushBackChain`,
-  `TestOpaqueRuleIsAtomic`, `TestWrappedCoreRuleIsOpaque`.
-- *Empty text.* A part can match the empty text (`Optional`, `ZeroOrMore`,
-  `Repeat` with `min = 0`), and a repetition never starts an iteration
-  twice at one position, so it ends, also when a lookahead inside the
-  repeated part decides late. A composed rule registered alone still
-  matches only non-empty text, under
-  [Progress and zero-length behavior](rule-vm-contract.md#progress-and-zero-length-behavior).
-  Evidence: `TestNullableRuleAlone`, `TestNullableRepetitionWithLookahead`.
 - *State.* A composed rule keeps its per-token state in the `Rule` values
   it returns ([principle 1](design-principles.md#principle-1-stateless-stack-model));
   one rule can serve several scanners at once, and a `Rule` value from the
