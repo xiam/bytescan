@@ -27,8 +27,8 @@ var (
 )
 
 // leanReader is a Reader seen through its lean read path. Its only exported
-// methods are Peek, Epoch, Advance, Mark and AdvanceRelease, and only package
-// internal/leanread names the interfaces that they implement
+// methods are Peek, Epoch, ByteMode, Advance, Mark and AdvanceRelease, and
+// only package internal/leanread names the interfaces that they implement
 // (leanread.Reader, leanread.Advancer and leanread.Boundary).
 type leanReader Reader
 
@@ -151,6 +151,12 @@ func (t *Reader) leanAtLocked(skip int) leanread.At {
 // marks made by Checkpoint and Remark, and it takes no lock.
 func (l *leanReader) Epoch() uint64 {
 	return (*Reader)(l).epoch.Load()
+}
+
+// ByteMode implements leanread.Reader. byteMode is fixed when the reader is
+// built (NewByteReader), so it is read without the lock.
+func (l *leanReader) ByteMode() bool {
+	return (*Reader)(l).byteMode
 }
 
 // errAdvanceMismatch is the error of Advance, with leanread.Check set, when

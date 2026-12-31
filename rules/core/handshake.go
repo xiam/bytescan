@@ -51,7 +51,11 @@ func isProbe(s bytescan.Symbol) bool {
 
 // answering returns the start state of a core rule whose node is n and whose
 // first symbol start reads. The returned rule answers a probe with n, and
-// otherwise behaves as start.
+// otherwise behaves as start. It is never inlined, so that every rule that it
+// returns has one code pointer, by which the fingerprint recognizes a rule of
+// this package without calling it (isCoreRule, fingerprint.go).
+//
+//go:noinline
 func answering(n *node, start bytescan.Rule) bytescan.Rule {
 	return func(s bytescan.Symbol) (bytescan.Rule, bytescan.State) {
 		if isProbe(s) {

@@ -1,0 +1,25 @@
+// A copy of the Prosa benchmark reference grammar, for the case prosa of
+// internal/bench (docs/specs/measurement.md, "The case prosa"). Source: the
+// Prosa repository (github.com/xiam/prosa), commit 5ed1d8e, on main since
+// merge commit d8e1521 (2026-12-30). The original file follows this comment
+// unchanged.
+//
+// Path in Prosa: examples/bench/lexical.prosa
+
+// Lexical fragment for the benchmark reference language. It is metadata-free
+// and rootless, so `prosa generate-go -lexical-only` accepts it.
+class Digit = 0-9
+class Letter = a-z | A-Z
+class Space = " " | "\t" | "\r" | "\n"
+class Plain = [^("\"" | "\\" | "\r" | "\n")]
+class Line = [^("\r" | "\n")]
+pattern Escape = "\\" ("\"" | "\\" | "n" | "t")
+pattern Whitespace = Space+
+pattern Comment = "#" Line*
+token Identifier = (Letter | "_") (Letter | Digit | "_")*
+token Integer = "-"? Digit+
+token String = "\"" (Plain | Escape)* "\""
+token LeftBracket = "["
+token RightBracket = "]"
+token Equal = "="
+token Comma = ","

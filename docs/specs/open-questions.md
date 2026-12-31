@@ -137,6 +137,15 @@ questions 16 to 21, 23 to 26 and 28 to 30 on 2026-11-18; they are under
   re-lex grows with the size. The measurement does not choose a bound, and
   the question stays open.
 
+- <a name="question-35"></a>**35. Rules that `rules/core` did not build** — whether the generator can
+  cover a hand-written rule by calling it with every symbol and following the
+  rules that it returns. It needs a stated way to tell that two returned
+  rules are the same state, a purity requirement for a whole rule (practice 6
+  covers classes), and an answer for flags, the EOF symbol and pushback. The
+  constraint: a rule that cannot be translated exactly is not translated; a
+  wrong translation would be silent.
+  ([The design principles](production-mode.md#the-design-principles))
+
 ## Closed
 
 These are in the [decision log](design-principles.md#closed-design-questions):
@@ -161,3 +170,7 @@ These are in the [decision log](design-principles.md#closed-design-questions):
 - **29. Errors while re-lexing** — closed 2026-11-18 ([question 29](design-principles.md#question-29)).
 - **30. Packaging, the token store and the build order** — closed 2026-11-18 ([question 30](design-principles.md#question-30)).
 - **31. A table for pure core rules** — closed 2026-11-23 ([question 31](design-principles.md#question-31)).
+- **32. A return to an earlier offset on a stream, in the lean path** — closed 2026-12-06 ([question 32](design-principles.md#question-32)).
+- **33. The name of the build tag that forces the VM** — closed 2026-12-06 ([question 33](design-principles.md#question-33)).
+- **34. The fingerprint of a rule set** — closed 2026-12-07 ([question 34](design-principles.md#question-34)).
+- **36. The shape of the lean API** — closed 2026-12-30 ([question 36](design-principles.md#question-36)).

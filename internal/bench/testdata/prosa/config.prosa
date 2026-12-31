@@ -1,0 +1,23 @@
+// A copy of the Prosa benchmark reference grammar, for the case prosa of
+// internal/bench (docs/specs/measurement.md, "The case prosa"). Source: the
+// Prosa repository (github.com/xiam/prosa), commit 5ed1d8e, on main since
+// merge commit d8e1521 (2026-12-30). The original file follows this comment
+// unchanged.
+//
+// Path in Prosa: examples/bench/config.prosa
+
+// Neutral benchmark reference language: sections of key = value entries.
+language Config
+version 1.0.0
+
+import "lexical" as lex
+
+skip Whitespace = lex.Whitespace
+skip Comment = lex.Comment
+
+node List = lex.LeftBracket (lex.RightBracket | Value->items (lex.Comma Value->items)* lex.RightBracket)
+node Value = lex.Identifier->scalar | lex.Integer->scalar | lex.String->scalar | List->list
+node Entry = lex.Identifier->key lex.Equal Value->value
+node Section = lex.LeftBracket lex.Identifier->name lex.RightBracket (Entry->entries)*
+
+root File = (Section->sections)+

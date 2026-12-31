@@ -41,6 +41,25 @@ section.
   it when several scanners share one cursor, as the [`modes`](../../modes)
   package does ([a scanner over a shared cursor](../specs/resources-and-streams.md#a-scanner-over-a-shared-cursor)).
 
+## How a match becomes a token
+
+When you put a choice inside a sequence, each alternative can give the next
+part a place to start. For example, with `(a or ab) then b` on `ab`, only
+the `a` alternative leaves a `b` for the suffix. On `abb`, both alternatives
+let the suffix match, and the sequence can match all three bytes.
+
+Register a preferred rule first when two rules can match the same input
+through the same position. A separate `ab` rule ties the sequence on `ab`.
+On `abb`, the sequence matches more input and wins in either registration
+order. An optional part can leave the next part at the same position. If a
+registered rule can match only empty text at the current position, the scanner
+still needs a consuming match to emit its token type. If no rule can consume
+the next rune or byte, the scanner emits it as one `UNKNOWN` token. When no
+input remains, `Next` returns `io.EOF`.
+
+See [Composition and ambiguity](../specs/composition.md#composition-and-ambiguity)
+for the exact contract, including hand-written rules and EOF.
+
 ## Where a token came from
 
 Every token reports the span of input it covers:

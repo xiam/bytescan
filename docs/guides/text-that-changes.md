@@ -393,7 +393,12 @@ if err != nil {
 }
 
 prompt := "> "
-for _, line := range []string{"say \"hello\n", "world\"\n", "a /* note\n", "end */\n"} {
+for _, line := range []string{
+	"say \"hello\n",
+	"world\"\n",
+	"a /* note\n",
+	"end */\n",
+} {
 	fmt.Print(prompt, line) // the user types a line
 	if _, err := lx.Apply(statelex.Insert(lx.Len(), []byte(line))); err != nil {
 		panic(err)

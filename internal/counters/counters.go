@@ -48,6 +48,14 @@ type Scanner struct {
 	Pushbacks uint64
 	// MaxLive is the largest number of rules still active after one step.
 	MaxLive uint64
+	// MatcherSteps counts the steps of a generated matcher: one for each
+	// symbol that it reads, the synthetic end-of-input symbol excluded. On
+	// the matcher path RuleCalls, Pushbacks and MaxLive stay zero, and on the
+	// VM MatcherSteps and MatcherTokens do.
+	MatcherSteps uint64
+	// MatcherTokens counts the committed tokens that a generated matcher
+	// decided.
+	MatcherTokens uint64
 	// Tokens counts the committed tokens. LongTokens counts the committed
 	// tokens whose text is longer than the inline text of a token, so that
 	// the text gets its own array.

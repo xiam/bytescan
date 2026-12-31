@@ -180,7 +180,8 @@ const markSlots = markWindow + 1
 // set of user-defined rules. It reads through a positioned cursor and runs the
 // rule processing engine over the located runes it reads.
 type Scanner struct {
-	cursor Cursor
+	cursor  Cursor
+	forceVM bool
 
 	// marks holds the reusable checkpoint slots: the markWindow committed
 	// tokens plus the one token being assembled. A cursor with the Remark
@@ -567,9 +568,12 @@ func (sc *Scanner) getProcessor() (*rulesProcessor, error) {
 	if len(sc.rules) == 0 {
 		return nil, ErrNoRules
 	}
-	sc.processor = newRulesProcessor(sc.rules, sc.rulesMap)
-	sc.processor.ctr = sc.ctr.rules()
-	return sc.processor, nil
+	p = newRulesProcessor(sc.rules, sc.rulesMap)
+	p.ctr = sc.ctr.rules()
+	p.matcher, p.matcherUTF8 = sc.chooseMatcher()
+	p.Reset()
+	sc.processor = p
+	return p, nil
 }
 
 // readSymbol reads the next symbol from the cursor.
@@ -1053,6 +1057,7 @@ func (sc *Scanner) nextToken() (*Token, Lookahead, error) {
 			la := Lookahead{ReadEnd: isEOF, After: sc.leanSkip - spanBytes}
 			carriedUsed := sc.carryI - carryFrom
 			sc.keepCarry(processor, read, textLen, carryFrom, carriedUsed, end.ByteOffset())
+			sc.countMatcherToken(processor)
 			return sc.commit(typ, runes, box, cursor.NewSpan(start, end), la, released)
 		}
 
@@ -1089,7 +1094,16 @@ func (sc *Scanner) nextToken() (*Token, Lookahead, error) {
 			sc.ctr.stepBack(overshoot)
 		}
 
+		sc.countMatcherToken(processor)
 		return sc.commit(typ, runes, box, cursor.NewSpan(start, end), la, false)
+	}
+}
+
+// countMatcherToken counts a token that rp decided, when rp has a generated
+// matcher. The normal build drops the count.
+func (sc *Scanner) countMatcherToken(rp *rulesProcessor) {
+	if rp.matcher != nil {
+		sc.ctr.matcherToken()
 	}
 }
 

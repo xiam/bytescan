@@ -3,10 +3,9 @@
 Part of the [core contract](core-contract.md). Statuses follow the
 [status convention](core-contract.md#status-convention).
 
-This document states what a scanner holds while it works: the input it retains
-for a token, the memory of an open token, the bound that limits both, the
-behaviour on a stream of unbounded length, and what is safe to call from
-several goroutines.
+This document covers when a scanner commits a token on a stream, what input
+and memory it retains, how to bound that retention, and what is safe to call
+from several goroutines.
 
 ## Contents
 
@@ -14,44 +13,67 @@ several goroutines.
   - [A scanner over a shared cursor](#a-scanner-over-a-shared-cursor)
   - [Memory held by an open token](#memory-held-by-an-open-token)
   - [A longer branch without a bound](#a-longer-branch-without-a-bound)
+- [Partial input and commitment](#partial-input-and-commitment)
 - [Long-running streams](#long-running-streams)
 - [Concurrency boundaries](#concurrency-boundaries)
 
 ## Speculative lookahead limits
 
-**Current contract.** While a token is assembled the engine holds a checkpoint
-covering everything read for that token, including maximal-munch **lookahead**.
-`WithMaxTokenBytes(n)` bounds how many source bytes one token may retain. The
-bound **includes** look-ahead: a rule that keeps matching forces the engine to
-retain everything it has read for the token so far, and the counter advances with
-every speculatively read symbol. A token that would exceed the bound makes `Next`
-return an error matching `ErrTokenTooLarge` and wrapping
-`cursor.ErrRetentionExceeded`, with no partial progress (the cursor is
-rewound; see
-[Returned-error rollback](rule-vm-contract.md#returned-error-rollback)). The
-default is unbounded. When the bound is set, the cursor's retention budget is
-sized to cover the context window plus the in-flight token, so a stream of
-tokens that each fit the bound lexes all the way through.
+**Current contract.** A positive `WithMaxTokenBytes(n)` gives each scanner a
+byte budget for one token attempt. The default is unbounded. The budget
+counts source bytes from the token start through every symbol read while
+deciding the match, including lookahead. Lookahead is input read to decide
+if a rule matches or whether a longer match can win. Those bytes count even
+when they fall beyond the returned token. When the scanner detects that
+its budget has been exceeded, `Next` returns a nil token and an error
+matching both `ErrTokenTooLarge` and `cursor.ErrRetentionExceeded`. The
+logical cursor returns to the token start. See
+[returned-error rollback](rule-vm-contract.md#returned-error-rollback).
 
-**Evidence.** `TestScannerMaxTokenBytes` (within the bound lexes normally; over the
-bound returns `ErrRetentionExceeded` with no token);
-`TestScannerMaxTokenBytesAcrossWindow` (consecutive 1-byte tokens under a 1-byte
-bound lex fully); `TestScannerRetentionFailureConsumesNothing` (the bound fires with
-no progress); `TestScannerErrorIdentities` (the bound matches `ErrTokenTooLarge`).
+`NewWithOptions` also sizes its cursor's retention budget to fit the
+context window plus an attempt within the scanner's byte budget. The cursor
+checks its own budget before handing a symbol to the scanner. Even with
+`NewWithOptions`, the next rune may exceed the cursor's remaining budget
+when previous tokens fill the context window. If the cursor fails first,
+`Next` returns a nil token and an error matching
+`cursor.ErrRetentionExceeded` alone. The logical cursor returns to the
+token start in either case.
+
+With `strings`, `bytescan` and `rules/core` imported, the following scanner
+matches the entire run as one token.
+
+```go
+sc := bytescan.NewWithOptions(strings.NewReader("éé"), bytescan.WithMaxTokenBytes(4))
+sc.MustAddRule("WORD", core.RuneRun(core.RuneSet("é")))
+tok, err := sc.Next() // tok.Text() is "éé", err is nil
+```
+
+Each `é` occupies two UTF-8 bytes. With a budget of three, the same call
+returns a nil token and an error matching `ErrTokenTooLarge` instead of
+returning the first rune as a partial token.
+
+**Evidence.** `TestScannerMaxTokenBytes` checks a four-byte UTF-8 token at
+budgets of four and three, including both error identities on failure.
+It also checks the cursor error after three one-byte tokens fill the context
+window and the next rune needs two bytes under a one-byte scanner limit.
+`TestScannerMaxTokenBytesAcrossWindow` checks consecutive one-byte tokens
+under a one-byte bound. `TestScannerRetentionFailureConsumesNothing` and
+`TestScannerErrorIdentities` cover rollback and error identity.
 
 ### A scanner over a shared cursor
 
-**Current contract.** `NewWithCursor(c)` has no per-token bound, and its
-function type is unchanged. `NewWithCursorOptions(c, opts...)` accepts the same
-options as `NewWithOptions`; with `WithMaxTokenBytes(n)` it enforces the bound
-with the same semantics (the same error, look-ahead counted, no partial
-progress). The bound is **per scanner**: several scanners on one cursor can each
-have their own. The scanner does not change the cursor. The cursor's retention
-budget (`cursor.WithMaxRetained`) is set by the caller and is **shared** by
-every scanner on the cursor, including the context-window checkpoints of a scanner
-that has not called `Release`. A budget too small for a token makes `Next` fail
-with `ErrRetentionExceeded` from the cursor before the per-token bound is
-reached.
+**Current contract.** `NewWithCursor(c)` has no per-token bound.
+`NewWithCursorOptions(c, opts...)` accepts `WithMaxTokenBytes(n)` with the
+same lookahead, error and rollback behavior as `NewWithOptions`. Scanners
+sharing one cursor can each set their own per-token bound.
+
+The cursor's retention budget (`cursor.WithMaxRetained`) limits the bytes
+between the oldest active checkpoint and the logical cursor. The caller
+sets this shared budget when creating the cursor. Context-window
+checkpoints held by an idle scanner count until it calls `Release`. If
+this budget is exhausted first, `Next` fails with
+`cursor.ErrRetentionExceeded` from the cursor. `ErrTokenTooLarge` identifies
+the scanner's per-token limit.
 
 **Evidence.** `TestScannerNewWithCursorOptionsMaxTokenBytes` (a 100-byte run over
 an unbounded cursor fails under `WithMaxTokenBytes(16)` and consumes nothing, and
@@ -74,14 +96,11 @@ open token (see
 `*cursor.Reader` the scanner also keeps the symbols that the rules were shown
 past the end of the last committed token (`Scanner.carry`), one `Symbol` per
 rune; the slice keeps the capacity of the longest such overshoot.
-`WithMaxTokenBytes` (through `NewWithOptions`, or `NewWithCursorOptions` for a
-scanner over a shared cursor) is the only hard bound, and it is fail-stop, as
-described above; there is no default bound. A rule whose read-ahead can be
-rejected (`base.Quoted`, `base.QuotedMultiline`, `base.Raw`,
-`base.RawMultiline`, `base.BlockComment`, `base.Decimal`, `base.Float`) can
-make the scanner read a long run more than once: the rule reads to the end of the
-run and rejects it, a shorter token commits, and the next token reads the rest
-of the run again.
+A rule whose read-ahead can be rejected (`base.Quoted`,
+`base.QuotedMultiline`, `base.Raw`, `base.RawMultiline`, `base.BlockComment`,
+`base.Decimal`, `base.Float`) can make the scanner read a long run more than
+once. The rule reads to the end of the run and rejects it, a shorter token
+commits, and the next token reads the rest of the run again.
 
 **Evidence.** `TestOpenTokenLiveHeap` (live heap at the last rune of a 1 MiB
 open `base.Quoted` token is at most `openTokenLivePerByte` bytes per input
@@ -105,17 +124,19 @@ semantics, not from the construction.
   repeated-token family reads ahead to the end of input, the total work is
   quadratic in the input length. This is a worst case, not the cost for every
   input: a token whose longer branch dies early reads only that far.
-- **Byte bound.** With `WithMaxTokenBytes(n)` the read-ahead counts toward the
-  bound. The token fails with an error wrapping
-  `cursor.ErrRetentionExceeded` when the read-ahead exceeds `n` bytes, even
-  when the final match is short. The failed `Next` consumes nothing, so a retry
-  fails the same way.
+- **Byte bound.** When the scanner detects that bytes scanned so far exceed
+  `n` under `WithMaxTokenBytes(n)` while a longer candidate is active,
+  `Next` fails even when a shorter match has already been accepted. It
+  returns a nil token and an error matching both `ErrTokenTooLarge` and
+  `cursor.ErrRetentionExceeded`. The cursor stays at the token start on the
+  failure and on a retry with the same input and settings.
 
-**Evidence.** `TestLookaheadUnboundedReadAheadHitsByteBound` (`ab(?=c)|ab.*z`
-under `WithMaxTokenBytes(64)` on 65 bytes that start with `abc`: two calls to
-`Next` each return no token and an error wrapping
-`cursor.ErrRetentionExceeded`; on 64 bytes, and on the 65 bytes with the
-default unbounded scanner, the first token is `MATCH "ab"`).
+**Evidence.** `TestLookaheadUnboundedReadAheadHitsByteBound` checks
+`ab(?=c)|ab.*z` under `WithMaxTokenBytes(64)` on 65 bytes that start with
+`abc`. With a separate `ab` rule already accepted, two calls to `Next`
+fail with both error identities and leave the cursor at the token start.
+On 64 bytes, and on the 65 bytes with the default unbounded scanner, the
+lookahead rule returns `MATCH "ab"` as its first token.
 
 **Recorded measurement, not a contract.** Under `ab(?=c)|ab.*z` on repeated
 `abc`, every `ab` token reads to the end of input. On 30, 300, and 3,000 bytes
@@ -125,23 +146,68 @@ probe that wrapped the rule of
 `TestLookaheadUnboundedReadAheadHitsByteBound` in a call counter; no committed
 test reproduces them.
 
+## Partial input and commitment
+
+**Current contract.** The scanner commits when all candidate rules have
+retired. It selects the longest recorded match, breaking equal-length ties
+in registration order, and advances to the end of that match. Any bytes read
+beyond that end are available to the next token. See
+[token commitment](composition.md#token-commitment).
+
+If the scanner still needs a symbol when the source returns
+`cursor.ErrMoreInput`, `Next` returns a nil token and `bytescan.ErrMoreInput`
+itself. Any recorded match stays pending while a rule is still active. More
+input can produce a longer match or resolve a tie at the same length, for
+example when an earlier rule needs to see one more symbol as lookahead.
+
+During a pause, the cursor holds an incomplete UTF-8 sequence for the next
+read. A terminal read error can also end the wait for a continuation byte.
+The cursor serves its buffered input first, so it can decode an incomplete
+sequence as a replacement rune before reporting the sticky source error.
+Upon reaching true `io.EOF`, the scanner shows the rules the EOF symbol and
+settles any pending decision. At EOF with no input left to consume, `Next`
+returns a nil token and `io.EOF`.
+
+The in-flight checkpoint pins the input read during the attempt, including
+lookahead. A pause rewinds to the start of the unfinished token and releases
+that checkpoint. The next call starts the rules again, replaying retained
+input before asking the source for new bytes. Repeated pauses leave the
+logical position at the token start and produce no duplicate tokens. A
+failed call also returns no token and consumes nothing from the logical
+cursor. An underlying read error is sticky and is reproduced by replay. See
+[returned-error rollback](rule-vm-contract.md#returned-error-rollback) and
+[cursor replay and retention](cursor.md#checkpoints-and-replay).
+
+With `cursor.Reader`, the oldest live checkpoint sets the retention floor.
+The reader keeps the bytes from that mark onward. Releasing the in-flight
+checkpoint on a pause or failure leaves earlier checkpoints in force. The
+scanner advances its context window on a successful token commit.
+`Scanner.Release` drops the scanner's retained context.
+
+**Evidence.** `TestMoreInputTokenCommitment` compares whole reads, single-byte
+reads and repeated pauses, including a split UTF-8 character, equal-length
+matches and EOF. `TestMoreInputLookaheadTie` checks a tie decided after a
+pause. `TestMoreInputUTF8ThenReadError` checks buffered input and a terminal
+source error after a pause. `TestMoreInputMaxTokenBytes` checks a retention
+failure while replaying a paused token. `TestScannerContextSurvivesFailedNext`
+covers retained context.
+
 ## Long-running streams
 
 **Current contract.** The engine lexes a stream of unbounded length in
-constant memory, as long as every token is bounded and the consumer keeps no
-token. After a warm-up, the live heap stays flat, the goroutine count does
-not change, and the allocations per token stay within a measured budget. This
-holds for one scanner with rules from the three text tiers (`rules/core`,
-`rules/base` and `rules/special`), for a mode driver (several scanners over one
-cursor, with `Release` on every switch), and for a byte stream read through
-the byte adapter `bytesource`, with payloads read from the cursor by their
-length. The cursor retains exactly the input of the tokens in the context
-window: `Context` reaches back to the start of the oldest of them and no
+constant memory when token size, lookahead and retained input stay bounded
+and the consumer keeps no tokens. After a warm-up, the live heap stays flat,
+the goroutine count stays fixed, and allocations per token stay within a
+measured budget. This holds for one scanner with rules from the three text
+tiers (`rules/core`, `rules/base` and `rules/special`), for a mode driver
+(several scanners over one cursor, with `Release` on every switch), and for
+a byte stream read through `bytesource` with payloads read from the cursor
+by their length. The cursor retains exactly the input of the tokens in the
+context window: `Context` reaches back to the start of the oldest of them and no
 further, and a token before the window is no longer readable. `Release` drops
-the retained input to none. A token that stays open is not covered: it holds
-memory in proportion to its length (see
-[Memory held by an open token](#memory-held-by-an-open-token)), and
-`WithMaxTokenBytes` is the only hard bound.
+the retained input to none. An open token holds memory in proportion to its
+length, including lookahead. See
+[memory held by an open token](#memory-held-by-an-open-token).
 
 **Evidence.** `TestSoakMixedTiers`, `TestSoakModeDriver` and
 `TestSoakByteStream` (`tests/soak_test.go`) lex 256 KiB of generated input per

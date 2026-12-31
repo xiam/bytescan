@@ -15,7 +15,9 @@ type (
 func (*scanCounters) rules() ruleCounters            { return ruleCounters{} }
 func (*scanCounters) symbol()                        {}
 func (*scanCounters) token(typ TokenType, long bool) {}
+func (*scanCounters) matcherToken()                  {}
 func (*scanCounters) abandon(err error)              {}
 func (*scanCounters) stepBack(overshoot int)         {}
 
 func (ruleCounters) step(calls, pushbacks, live int) {}
+func (ruleCounters) matcherStep()                    {}

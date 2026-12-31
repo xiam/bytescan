@@ -74,6 +74,7 @@ func TestGeneratedInputs(t *testing.T) {
 		"code":   streamtest.NewGenerator(1, codeRecord, streamtest.WithBudget(4<<20)),
 		"slip":   streamtest.NewGenerator(55, slipRecord, streamtest.WithBudget(4<<20)),
 		"stream": streamtest.NewGenerator(1, lineRecord, streamtest.WithBudget(64<<20)),
+		"prosa":  streamtest.NewGenerator(78, prosaRecord, streamtest.WithBudget(4<<20)),
 	}
 	for name, gen := range gens {
 		c, _ := findCase(name)

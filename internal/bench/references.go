@@ -40,7 +40,7 @@ var (
 // rule of its rule set, in the order of registration. The classes match the
 // rules of rules.go on the input of the case: TestReferencesLex checks the
 // token types and the byte offsets of the regexp lexer against bytescan on
-// json, code, large and the first 1 MiB of stream, and the runner checks the
+// json, code, large, prosa and the first 1 MiB of stream, and the runner checks the
 // token count on every whole input. slip is not a text case, so it has no
 // entry.
 var tokenClasses = map[string][]string{
@@ -61,6 +61,13 @@ var tokenClasses = map[string][]string{
 	},
 	"stream": {`[a-z0-9]{1,1000}`, `=`, ` `, `\n`},
 	"large":  {`[A-Za-z_][A-Za-z0-9_]*`, `[ \t\n\r]+`},
+	// prosa is not a reference case; TestReferencesLex checks it too.
+	"prosa": {
+		`[ \t\r\n]+`, `#[^\r\n]*`,
+		`[A-Za-z_][A-Za-z0-9_]*`, `-?[0-9]+`,
+		`"(?:[^"\\\r\n]|\\["\\nt])*"`,
+		`\[`, `\]`, `=`, `,`,
+	},
 }
 
 // references returns the outside references for case c. The JSON case

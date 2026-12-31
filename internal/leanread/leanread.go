@@ -63,6 +63,14 @@ type Reader interface {
 	// same, runes that Peek decoded at an offset can be used again when the
 	// cursor is back at that offset. It takes no lock.
 	Epoch() uint64
+
+	// ByteMode reports that the cursor reads each input byte as one rune of
+	// size 1, U+0000 to U+00FF (cursor.NewByteReader). A cursor's mode is
+	// fixed when it is built, so the answer never changes. The scanner asks
+	// it once, when it is built: only a byte cursor can use a generated
+	// matcher, an automaton over bytes (docs/specs/production-mode.md, "When
+	// a scanner uses the VM"). It takes no lock.
+	ByteMode() bool
 }
 
 // Extent is what the caller of Advance knows of the bytes it moves the cursor

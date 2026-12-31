@@ -34,9 +34,10 @@ func refInput(t *testing.T, c Case) (in []byte, ok bool) {
 // TestReferencesLex checks the outside references on every text case. The
 // regexp lexer gives the same tokens as bytescan: the same type, at the same
 // byte offset, in the same order. text/scanner lexes the whole input and
-// gives the same count in two runs. slip has no reference.
+// gives the same count in two runs. slip has no reference. The case prosa,
+// which is not a reference case, is checked like the text cases.
 func TestReferencesLex(t *testing.T) {
-	for _, c := range cases() {
+	for _, c := range append(cases(), prosaCase()) {
 		if c.name == "slip" {
 			{
 				refs := references(c)

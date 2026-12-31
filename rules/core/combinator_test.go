@@ -337,6 +337,40 @@ func TestNullableRuleAlone(t *testing.T) {
 	}
 }
 
+func TestSequenceChoiceEndpoints(t *testing.T) {
+	const literalType bytescan.TokenType = "LITERAL"
+	a, ab, b := core.Literal("a"), core.Literal("ab"), core.Literal("b")
+	for _, choice := range []struct {
+		name string
+		rule bytescan.Rule
+	}{
+		{"short branch first", core.Choice(a, ab)},
+		{"long branch first", core.Choice(ab, a)},
+	} {
+		t.Run(choice.name, func(t *testing.T) {
+			seq := core.Sequence(choice.rule, b)
+			t.Run("sequence registered first", func(t *testing.T) {
+				runStreamCases(t, []streamCase{
+					{Input: "ab", Expected: []string{token(lexTypeR, "ab", 0)}},
+					{Input: "abb", Expected: []string{token(lexTypeR, "abb", 0)}},
+				}, func(lx *bytescan.Scanner) {
+					lx.MustAddRule(lexTypeR, seq)
+					lx.MustAddRule(literalType, ab)
+				})
+			})
+			t.Run("literal registered first", func(t *testing.T) {
+				runStreamCases(t, []streamCase{
+					{Input: "ab", Expected: []string{token(literalType, "ab", 0)}},
+					{Input: "abb", Expected: []string{token(lexTypeR, "abb", 0)}},
+				}, func(lx *bytescan.Scanner) {
+					lx.MustAddRule(literalType, ab)
+					lx.MustAddRule(lexTypeR, seq)
+				})
+			})
+		})
+	}
+}
+
 // TestCombinatorTies: a composed rule is one registered rule. Against another
 // rule of the same length, registration order decides, as for any rule.
 func TestCombinatorTies(t *testing.T) {

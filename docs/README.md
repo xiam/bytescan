@@ -5,7 +5,7 @@ This directory is the documentation home for `bytescan`.
 - [specs/core-contract.md](specs/core-contract.md) is the index of the
   **canonical prose specification**: the project purpose, the status
   convention, the terminology, and a map from every former section to its
-  document. The specification is split into ten documents under
+  document. The specification is split into twelve documents under
   [`specs/`](specs/core-contract.md#documents):
   - [consumer-contract.md](specs/consumer-contract.md): what `Next()`
     returns, the scanner/consumer boundary, and illustrative scenarios;
@@ -25,10 +25,15 @@ This directory is the documentation home for `bytescan`.
     lexing text that changes after it was lexed (a REPL line, a document in
     an editor): "need more input", the mode state, the lookahead record and
     the lexer with state, `statelex`;
+  - [table-compiler.md](specs/table-compiler.md): compiling a rule built only
+    from `rules/core` to a table of states, with the same tokens;
   - [measurement.md](specs/measurement.md): how bytescan's speed is
     measured: the build tag, the counters, the method, the reference cases
     and the report format. The tools are internal, and no measured number is
-    in `docs/`.
+    in `docs/`;
+  - [production-mode.md](specs/production-mode.md): generated code for a
+    rule set beside the VM, with the VM as the reference: the matcher path,
+    the fingerprint of a rule set and the lean path. It is experimental.
 
   Every substantive statement carries an explicit status — **design
   principle**, **current contract**, **intended capability**, or **open design
@@ -52,6 +57,9 @@ This directory is the documentation home for `bytescan`.
   [operations page](guides/operations.md) on bounds, `Release`, retention and
   soak tests, and a [how-it-works page](guides/how-it-works.md) on the parts,
   the constructors, token positions and context.
+- [guides/generated-code.md](guides/generated-code.md) is the guide to
+  **generated code**: how to generate the code of a rule set of `rules/core`
+  rules with `go generate`, what to commit, and how to turn it off.
 - [guides/text-that-changes.md](guides/text-that-changes.md) is the guide to
   **lexing text that changes**: the lexer with state, `statelex`, for an
   editor or a REPL.
@@ -60,9 +68,21 @@ This directory is the documentation home for `bytescan`.
   is the **example catalogue**, grouped by use case, and the **example
   standard**: the layout and conventions of the example scanners.
 - The [root README](../README.md) is the project announcement: what the
-  project does, installation, a text and a binary example, an example of
-  text that changes, what you can build, the packages, and links here.
+  project does, installation, a text example, a binary walkthrough,
+  suggestions for what to build and links here.
   [writing.md](writing.md) says what belongs in it.
+
+## Packages at a glance
+
+| Package | What it does |
+| --- | --- |
+| [`bytescan`](https://pkg.go.dev/github.com/xiam/bytescan) | The scanner: it runs your rules and returns tokens. |
+| [`cursor`](../cursor/README.md) | Reads text or bytes and tracks the position of every read. It works on its own. |
+| [`bytesource`](../bytesource/README.md) | Lets the scanner read bytes, and reads fields whose length is in the data. |
+| [`modes`](https://pkg.go.dev/github.com/xiam/bytescan/modes) | Switches between rule sets, for example inside and outside a string. See [the guides](guides/README.md). |
+| [`statelex`](https://pkg.go.dev/github.com/xiam/bytescan/statelex) | Keeps a text and its tokens, and tells you which tokens an edit changed. See [text that changes](guides/text-that-changes.md). |
+| [`rules`](../rules/README.md) | Ready-made rules in four packages: `core` (building blocks), `base` (common tokens of code and text), `special` (URLs, email addresses, emoji) and `octet` (byte values). |
+| [`streamtest`](https://pkg.go.dev/github.com/xiam/bytescan/streamtest) | Tests that your scanner reads a long stream in bounded memory. See [long streams](guides/operations.md). |
 
 ## How to read the status labels
 
@@ -83,9 +103,9 @@ A substantive promise with no status is a documentation bug — flag it.
 - **Specification.** [specs/core-contract.md](specs/core-contract.md), the index of
   the specification documents.
 - **Rule-authoring standard.** [rule-authoring.md](rule-authoring.md).
-- **Runnable examples.** The three README examples, one for text, one for
-  binary data and one for text that changes, run as `Example` functions in
-  [`example_readme_test.go`](../example_readme_test.go); the examples of
+- **Runnable examples.** The README text scanner, the [binary guide](guides/escape-framed.md)
+  and an editing example run in [`example_readme_test.go`](../example_readme_test.go).
+  The examples in
   [`cursor/README.md`](../cursor/README.md) and [cursor.md](cursor.md) run in
   [`cursor/example_readme_test.go`](../cursor/example_readme_test.go) and
   [`cursor/example_docs_test.go`](../cursor/example_docs_test.go).

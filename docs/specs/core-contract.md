@@ -33,6 +33,7 @@ specification rather than against behavior.
 | [Resumable lexing](resumable-lexing.md) | Lexing text that changes after it was lexed: the layers, the contract of each piece ("need more input", the mode state, the lookahead record, the lexer with state `statelex`, the change message, the queries), the table of edit cases, and what the REPL and the highlighter examples must be able to do |
 | [Table compiler](table-compiler.md) | A design whose form A is built ([question 31](design-principles.md#question-31), closed 2026-11-23): compiling a rule built only from `rules/core` to a table of states, what changes and what does not change in the tokens, the proof of equal tokens, the cost and a recommendation |
 | [Measurement](measurement.md) | How bytescan's speed is measured, with tools internal to this module: the build tag `bench`, the metering reader and source, the engine counters, the method (lanes, runs, the median and its spread), the five reference cases and the report format |
+| [Production mode](production-mode.md) | Experimental and optional (owner decision, 2026-12-08). Generated code for a rule set beside the VM, with the VM as the reference (owner decision, 2026-12-06): the matcher path, the fingerprint of a rule set, the fallback to the VM, the switches that turn it off and the proof of equal tokens, which are built and a Current contract; the lean path, which is an Intended capability |
 
 ## Status convention
 

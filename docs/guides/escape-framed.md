@@ -22,17 +22,66 @@ of `rules/octet` and `rules/core`:
 No order is needed. The rules start with different bytes, except the two
 escape pairs, which differ in their second byte.
 
+## Run the scanner
+
+This program reads two frames. Look for the two different escape pairs in
+the output. Each occupies two bytes in the input.
+
 ```go
-data := bytesource.AnyByte.And(core.RuneSet(bytesource.Text("\xC0\xDB")).Not())
-lx.MustAddRule("END", octet.Set(0xC0))
-lx.MustAddRule("DATA", core.RuneRunMax(data, 1000))
-lx.MustAddRule("ESC_END", octet.Literal([]byte{0xDB, 0xDC}))
-lx.MustAddRule("ESC_ESC", octet.Literal([]byte{0xDB, 0xDD}))
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+
+	"github.com/xiam/bytescan"
+	"github.com/xiam/bytescan/bytesource"
+	"github.com/xiam/bytescan/rules/core"
+	"github.com/xiam/bytescan/rules/octet"
+)
+
+func main() {
+	frames := []byte{0x01, 0x02, 0xDB, 0xDC, 0x03, 0xC0, 0xDB, 0xDD, 0xFF, 0xC0}
+
+	// bytesource lets the scanner read bytes: each byte is one symbol.
+	lx := bytescan.NewWithCursor(bytesource.NewCursor(bytes.NewReader(frames)))
+
+	// DATA is any byte but C0 and DB, at most 1000 bytes in one token.
+	data := bytesource.AnyByte.And(core.RuneSet(bytesource.Text("\xC0\xDB")).Not())
+	lx.MustAddRule("END", octet.Set(0xC0))
+	lx.MustAddRule("DATA", core.RuneRunMax(data, 1000))
+	lx.MustAddRule("ESC_END", octet.Literal([]byte{0xDB, 0xDC}))
+	lx.MustAddRule("ESC_ESC", octet.Literal([]byte{0xDB, 0xDD}))
+
+	for {
+		tok, err := lx.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			panic(err)
+		}
+		fmt.Println(bytesource.Hex(tok))
+	}
+}
 ```
 
-The code is in `Example_binary` in
-[`example_readme_test.go`](../../example_readme_test.go), the binary example of
-the [README](../../README.md#example-binary).
+Output (byte offset, type, length, bytes):
+
+```text
+0 DATA 2 01 02
+2 ESC_END 2 db dc
+4 DATA 1 03
+5 END 1 c0
+6 ESC_ESC 2 db dd
+8 DATA 1 ff
+9 END 1 c0
+```
+
+The same program runs as `Example_binary` in
+[`example_readme_test.go`](../../example_readme_test.go).
+Return to the [binary example](../../README.md#example-binary).
 
 ## Traps
 

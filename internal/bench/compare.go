@@ -43,6 +43,9 @@ type side struct {
 	// worktree is the clean worktree of the commit, and bin the test binary
 	// built in it.
 	worktree, bin string
+	// pkgBins are the test binaries of the other packages that run a case
+	// (Case.pkg), by package.
+	pkgBins map[string]string
 }
 
 // selectCompare returns the cases of a comparison that a -cases list names:
@@ -96,14 +99,37 @@ func buildSide(goCmd, repo, dir, pkg string, s *side) error {
 	}
 	s.worktree = dir
 	bin := dir + ".test"
+	if err := buildTest(goCmd, s, pkg, bin); err != nil {
+		return err
+	}
+	s.bin = bin
+	return nil
+}
+
+// buildPkg builds the test binary of package pkg in the worktree of s, for
+// the cases that run in it (Case.pkg).
+func buildPkg(goCmd, pkg string, s *side) error {
+	bin := s.worktree + "-" + strings.ReplaceAll(pkg, "/", "-") + ".test"
+	if err := buildTest(goCmd, s, pkg, bin); err != nil {
+		return err
+	}
+	if s.pkgBins == nil {
+		s.pkgBins = map[string]string{}
+	}
+	s.pkgBins[pkg] = bin
+	return nil
+}
+
+// buildTest builds the test binary of package pkg in the worktree of s, the
+// normal build, to bin.
+func buildTest(goCmd string, s *side, pkg, bin string) error {
 	var out bytes.Buffer
 	cmd := exec.Command(goCmd, "test", "-c", "-o", bin, "./"+pkg)
-	cmd.Dir = dir
+	cmd.Dir = s.worktree
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("-%s %q (%s): %w: go test -c ./%s: %v\n%s", s.name, s.ref, s.commit[:12], errRefBuild, pkg, err, out.Bytes())
 	}
-	s.bin = bin
 	return nil
 }
 
@@ -216,6 +242,14 @@ func reportCompare(cfg config, goCmd string) error {
 		if err := buildSide(goCmd, root, filepath.Join(tmp, s.name), filepath.ToSlash(pkg), s); err != nil {
 			return err
 		}
+		for _, c := range cfg.cases {
+			if c.pkg == "" || s.pkgBins[c.pkg] != "" {
+				continue
+			}
+			if err := buildPkg(goCmd, c.pkg, s); err != nil {
+				return err
+			}
+		}
 	}
 	if err := os.MkdirAll(rawDir, 0o755); err != nil {
 		return err
@@ -228,7 +262,11 @@ func reportCompare(cfg config, goCmd string) error {
 			return err
 		}
 		run := func(s *side) ([]byte, int, error) {
-			out, err := runOnce(binaries{normal: s.bin, dir: filepath.Join(s.worktree, "internal", "bench")}, c, slot{lane: Control})
+			bins := binaries{normal: s.bin, dir: filepath.Join(s.worktree, "internal", "bench")}
+			if c.pkg != "" {
+				bins = binaries{normal: s.pkgBins[c.pkg], dir: filepath.Join(s.worktree, filepath.FromSlash(c.pkg))}
+			}
+			out, err := runOnce(bins, c, slot{lane: Control})
 			if err != nil {
 				return nil, 0, fmt.Errorf("-%s: %w", s.name, err)
 			}

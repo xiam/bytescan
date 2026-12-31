@@ -10,11 +10,13 @@ REPL asks for more input instead of waiting.
 
 ## The per-token guard: `WithMaxTokenBytes`
 
-While the scanner assembles a token it keeps every byte of it, and every byte a
-rule reads ahead. `bytescan.WithMaxTokenBytes(n)` bounds that. A token that
-would pass the bound makes `Next` return an error that matches
-`bytescan.ErrTokenTooLarge` (and `cursor.ErrRetentionExceeded`) with
-`errors.Is`, and the scanner consumes nothing.
+`bytescan.WithMaxTokenBytes(n)` counts every byte the scanner reads while
+deciding one token, including lookahead. If the scanner detects that its
+budget has been exceeded, `errors.Is` matches both `bytescan.ErrTokenTooLarge`
+and `cursor.ErrRetentionExceeded`. The cursor can exhaust its own retention
+budget first, even with `NewWithOptions`, if the next rune will not fit in the
+remaining space. That error matches `cursor.ErrRetentionExceeded` alone.
+`Next` returns no token and consumes nothing in either case.
 
 ```go
 in := strings.Repeat("a", 25)
@@ -35,11 +37,10 @@ The code is `Example_guideGuard` in
 [`example_guides_test.go`](../../example_guides_test.go). `printAll` is in
 [`example_source_test.go`](../../example_source_test.go).
 
-- **The guard is a safety net, not a stop.** Bound every rule of a stream with
-  `core.RuneRunMax` or a counted repeat, so that on input that never ends a
-  record the scanner keeps producing bounded pieces. The guard then fires only
-  for a rule that scans without bound.
-- **Set it a little above the largest bounded token:**
+- **Use bounded rules to keep emitting tokens.** Bound every rule of a stream
+  with `core.RuneRunMax` or a counted repeat, so that on input that never ends
+  a record the scanner keeps producing bounded pieces.
+- **Allow room for the largest token and its lookahead.** For example, use
   `streamtest.TextGuard` (4,096 bytes) on a UTF-8 cursor,
   `streamtest.ByteGuard` (1,024 bytes) on a `bytesource.NewCursor` cursor,
   which counts one for each byte. Only a cursor built with
@@ -73,9 +74,10 @@ scanner stays usable.
 ## Retention
 
 The cursor keeps the input that its checkpoints need. A cursor built by
-`bytescan.NewWithOptions` gets a retention budget that fits the guard. A
-cursor you build yourself takes one with `cursor.WithMaxRetained(n)`, and
-every scanner on it shares that budget. A read past the budget fails with
+`bytescan.NewWithOptions` gets a retention budget that fits the context window
+plus one attempt within the scanner's byte budget. For a cursor you build,
+set `cursor.WithMaxRetained(n)` to give every scanner on that cursor a shared
+retention budget. A read past that budget fails with
 `cursor.ErrRetentionExceeded`.
 
 That makes the budget a test: `streamtest.LexRetained(t, rr, n, newScanner)`
